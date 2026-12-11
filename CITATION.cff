@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Si usas este trabajo, por favor cítalo y menciona a sus autores."
+title: "Celda de manufactura flexible: PLC Modicon M340, HMI Weintek y gemelo digital en Factory IO"
+type: software
+authors:
+  - family-names: Nieto Cruz
+    given-names: Hosman Javier
+  - family-names: Caceres Rodriguez
+    given-names: Johan Sebastian
+  - family-names: Polo Molano
+    given-names: Estefanía
+repository-code: "https://github.com/oHs-coder/Flexible-Manufacturing-Cell"
+license: MIT
+date-released: "2026-11-26"
+keywords: [PLC, Modicon M340, Grafcet, SFC, Modbus TCP, HMI, Factory IO, manufactura flexible, automatización]

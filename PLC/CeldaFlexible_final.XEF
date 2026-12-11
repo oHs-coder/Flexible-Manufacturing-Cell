@@ -1,0 +1,2144 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<FEFExchangeFile>
+	<fileHeader company="Schneider Automation" product="Unity Pro XL V13.1 - 180823C" dateTime="date_and_time#2026-11-23-18:12:22" content="Archivo de origen del proyecto" DTDVersion="41"></fileHeader>
+	<contentHeader name="CeldaFlexible" version="0.0.000"></contentHeader>
+	<commParameters>
+		<PLCAddress address="192.168.106.10" media="TCPIP" nbTries="3" timeout="3000" highSpeed="0"></PLCAddress>
+		<simulatorAddress address="127.0.0.1" media="TCPIP" nbTries="3" timeout="3000"></simulatorAddress>
+		<bandwith animation="70" PLCMonitor="10" PLCScreen="10" diagnostic="10"></bandwith>
+	</commParameters>
+	<IOConf>
+		<PLC autoRun="false" MWInitZero="true" ColdStartOnly="false" ccotfActive="false" numberInternalWord="1024" numberConstantWord="256" numberInternalBit="512">
+			<partItem family="Micro Basic" partNumber="BMXP342020" vendorName="Schneider Automation" version="02.70"></partItem>
+			<equipInfo topoAddress="\0.0\0.0" position="0"></equipInfo>
+			<configATS>
+				<busATS name="XBusMicro">
+					<equipInfo topoAddress="\0" position="0"></equipInfo>
+					<rackATS>
+						<partItem family="Rack" partNumber="BMXXBP0800" vendorName="Schneider Automation" version="01.00"></partItem>
+						<equipInfo topoAddress="\0.0\0" position="0"></equipInfo>
+						<powerSupply>
+							<partItem family="Supply" partNumber="BMXCPS2000" vendorName="Schneider Automation" version="01.00"></partItem>
+							<equipInfo topoAddress="\0.0\0.(P) (P)" position="-1"></equipInfo>
+						</powerSupply>
+						<moduleATS UCMod="true">
+							<partItem family="Micro Basic" partNumber="BMXP342020" vendorName="Schneider Automation" version="02.70"></partItem>
+							<equipInfo topoAddress="\0.0\0.0" position="0"></equipInfo>
+							<configModule>
+								<channelATS ASFCatKey="ModbusSerialPort" task="MAST" number="0">
+									<descFB code="0" version="255"></descFB>
+									<descIOB IOBFileName="IOB_3_0010000_AV4" version="1"></descIOB>
+									<paramKW>
+										<hexaValue hexaValue="0x7"></hexaValue>
+										<hexaValue hexaValue="0xb04"></hexaValue>
+										<hexaValue hexaValue="0x2"></hexaValue>
+										<hexaValue hexaValue="0x1"></hexaValue>
+										<hexaValue hexaValue="0x0"></hexaValue>
+										<hexaValue hexaValue="0x0"></hexaValue>
+										<hexaValue hexaValue="0x0"></hexaValue>
+										<hexaValue hexaValue="0x0"></hexaValue>
+									</paramKW>
+								</channelATS>
+							</configModule>
+						</moduleATS>
+					</rackATS>
+				</busATS>
+			</configATS>
+		</PLC>
+	</IOConf>
+	<FBSource nameOfFBType="DFB_CENTRO" version="1.00" dateTime="dt#2026-11-23-12:00:00">
+		<comment>Control de un Machining Center</comment>
+		<inputParameters>
+			<variables name="HABILITA" typeName="BOOL"><attribute name="PositionPin" value="1"></attribute></variables>
+			<variables name="TAPAS" typeName="BOOL"><attribute name="PositionPin" value="2"></attribute></variables>
+			<variables name="ENTRADA" typeName="BOOL"><attribute name="PositionPin" value="3"></attribute></variables>
+			<variables name="OCUPADO" typeName="BOOL"><attribute name="PositionPin" value="4"></attribute></variables>
+			<variables name="ERROR" typeName="BOOL"><attribute name="PositionPin" value="5"></attribute></variables>
+			<variables name="SALIDA" typeName="BOOL"><attribute name="PositionPin" value="6"></attribute></variables>
+			<variables name="RESET_CMD" typeName="BOOL"><attribute name="PositionPin" value="7"></attribute></variables>
+			<variables name="DETENER_SAL" typeName="BOOL"><attribute name="PositionPin" value="8"></attribute></variables>
+		</inputParameters>
+		<inOutParameters></inOutParameters>
+		<outputParameters>
+			<variables name="C_ALIM" typeName="BOOL"><attribute name="PositionPin" value="1"></attribute></variables>
+			<variables name="C_SAL_A" typeName="BOOL"><attribute name="PositionPin" value="2"></attribute></variables>
+			<variables name="C_SAL_B" typeName="BOOL"><attribute name="PositionPin" value="3"></attribute></variables>
+			<variables name="START" typeName="BOOL"><attribute name="PositionPin" value="4"></attribute></variables>
+			<variables name="RESET" typeName="BOOL"><attribute name="PositionPin" value="5"></attribute></variables>
+			<variables name="PRODUCE_TAPA" typeName="BOOL"><attribute name="PositionPin" value="6"></attribute></variables>
+			<variables name="FALLA" typeName="BOOL"><attribute name="PositionPin" value="7"></attribute></variables>
+			<variables name="PIEZAS" typeName="INT"><attribute name="PositionPin" value="8"></attribute></variables>
+			<variables name="EN_CURSO" typeName="BOOL"><attribute name="PositionPin" value="9"></attribute></variables>
+		</outputParameters>
+		<publicLocalVariables></publicLocalVariables>
+		<privateLocalVariables>
+			<variables name="R_SAL" typeName="R_TRIG"></variables>
+			<variables name="R_PASO" typeName="R_TRIG"></variables>
+			<variables name="R_OCU" typeName="R_TRIG"></variables>
+			<variables name="T_PEND" typeName="TON"></variables>
+			<variables name="T_LIBRE" typeName="TON"></variables>
+			<variables name="T_HOME" typeName="TON"></variables>
+			<variables name="T_SALE" typeName="TON"></variables>
+			<variables name="PENDIENTE" typeName="BOOL"></variables>
+		</privateLocalVariables>
+		<FBProgram name="Cuerpo">
+			<STSource>(* DFB_CENTRO: maneja un Machining Center de Factory IO.
+   Comportamiento medido de la maquina: si la materia prima llega a la mesa de
+   entrada mientras la maquina aun esta ocupada, la maquina la toma como suya pero
+   nunca arranca (queda ocupada sin mecanizar). Por eso:
+   - La cinta B de alimentacion (la que llega a la maquina) solo avanza cuando la
+     maquina lleva 3 s libre y no hay otra pieza pendiente. Mientras la maquina trabaja
+     la siguiente pieza espera quieta al principio de la cinta B. (Retenerla en la
+     barrera no sirve: por inercia la pieza resbala del haz a la mesa de entrada.)
+   - La pieza cuenta como pasada cuando la barrera queda libre 0,5 s (filtra
+     parpadeos); queda "pendiente", la cinta se detiene y 8 s despues (ya asentada
+     en la mesa) se da Start, que se mantiene hasta que la maquina pasa a ocupada.
+   - Rearme (RESET_CMD): si la maquina quedo a mitad de ciclo (Stop por emergencia o
+     parada) se le da Start para que TERMINE la pieza; Reset solo si tiene error o
+     no termina en 50 s, porque Reset expulsa la materia prima sin mecanizar.
+   - Cuenta las piezas que salen (sensor de salida). *)
+
+PRODUCE_TAPA := TAPAS;
+
+T_LIBRE(IN := NOT OCUPADO, PT := T#3S);
+T_SALE(IN := NOT ENTRADA, PT := T#500MS);
+R_OCU(CLK := OCUPADO);
+
+(* la pieza cruzo la barrera: pendiente de Start *)
+R_PASO(CLK := T_SALE.Q);
+IF R_PASO.Q AND HABILITA THEN
+    PENDIENTE := TRUE;
+END_IF;
+IF R_OCU.Q OR NOT HABILITA THEN
+    PENDIENTE := FALSE;
+END_IF;
+
+(* la cinta B solo lleva una pieza a la maquina cuando esta lista para recibirla *)
+C_ALIM := HABILITA AND NOT ERROR AND T_LIBRE.Q AND NOT PENDIENTE;
+C_SAL_A := HABILITA;
+C_SAL_B := HABILITA AND NOT DETENER_SAL;   (* quieta mientras el P&amp;P trabaja o el punto de ensamble tiene pieza sujeta *)
+
+T_PEND(IN := PENDIENTE, PT := T#8S);
+T_HOME(IN := RESET_CMD AND OCUPADO, PT := T#50S);
+START := HABILITA AND NOT ERROR AND ((T_PEND.Q AND T_LIBRE.Q) OR (RESET_CMD AND OCUPADO AND NOT T_HOME.Q));
+
+R_SAL(CLK := SALIDA);
+IF R_SAL.Q THEN
+    PIEZAS := PIEZAS + 1;
+END_IF;
+
+RESET := RESET_CMD AND (ERROR OR T_HOME.Q);
+FALLA := ERROR;
+EN_CURSO := OCUPADO;
+</STSource>
+		</FBProgram>
+	</FBSource>
+	<FBSource nameOfFBType="DFB_CLAMP" version="1.00" dateTime="dt#2026-11-23-12:00:00">
+		<comment>Punto de ensamble: tope y sujecion</comment>
+		<inputParameters>
+			<variables name="HABILITA" typeName="BOOL"><attribute name="PositionPin" value="1"></attribute></variables>
+			<variables name="PRESENTE" typeName="BOOL"><attribute name="PositionPin" value="2"></attribute></variables>
+			<variables name="SUJETA" typeName="BOOL"><attribute name="PositionPin" value="3"></attribute></variables>
+			<variables name="SOLTAR" typeName="BOOL"><attribute name="PositionPin" value="4"></attribute></variables>
+			<variables name="LIBERAR" typeName="BOOL"><attribute name="PositionPin" value="5"></attribute></variables>
+		</inputParameters>
+		<inOutParameters></inOutParameters>
+		<outputParameters>
+			<variables name="SUBIR" typeName="BOOL"><attribute name="PositionPin" value="1"></attribute></variables>
+			<variables name="SUJETAR" typeName="BOOL"><attribute name="PositionPin" value="2"></attribute></variables>
+			<variables name="LISTA" typeName="BOOL"><attribute name="PositionPin" value="3"></attribute></variables>
+		</outputParameters>
+		<publicLocalVariables></publicLocalVariables>
+		<privateLocalVariables>
+			<variables name="T_ASIENTO" typeName="TON"></variables>
+			<variables name="T_SUJ" typeName="TON"></variables>
+			<variables name="SUJ_MEM" typeName="BOOL"></variables>
+		</privateLocalVariables>
+		<FBProgram name="Cuerpo">
+			<STSource>(* DFB_CLAMP: punto de ensamble (tope + sujecion) de tapa o de base.
+   Medido en Factory IO con una pieza real en el punto:
+   - Raise = 0: la barra detiene la pieza en el extremo de la cinta y el cabezal
+     del Pick &amp; Place pasa libre por encima.
+   - Raise = 1: la barra se aparta y la pieza se va (cae al hueco) y ademas el
+     cabezal choca con ella. Por eso SUBIR solo se activa con LIBERAR (no se usa
+     en el ciclo normal).
+   - Clamp = 1 sujeta la pieza sin moverla (Clamped = 1, aunque tambien da 1 sin pieza).
+   - PRESENTE viene de la camara que mira el punto de ensamble desde arriba. La camara
+     ve la pieza antes de que llegue al tope: se sujeta solo cuando lleva 5 s quieta.
+   - La sujecion queda enclavada hasta SOLTAR (el puente del Pick &amp; Place puede
+     tapar la camara durante el ciclo).
+   - LISTA = pieza sujeta 1 s; el Pick &amp; Place ya puede tomarla. *)
+
+SUBIR := HABILITA AND LIBERAR;
+T_ASIENTO(IN := HABILITA AND PRESENTE, PT := T#5S);
+IF T_ASIENTO.Q AND NOT SOLTAR THEN
+    SUJ_MEM := TRUE;
+END_IF;
+IF SOLTAR OR NOT HABILITA THEN
+    SUJ_MEM := FALSE;
+END_IF;
+SUJETAR := SUJ_MEM;
+T_SUJ(IN := SUJ_MEM AND PRESENTE, PT := T#1S);
+LISTA := T_SUJ.Q;
+</STSource>
+		</FBProgram>
+	</FBSource>
+	<dataBlock>
+		<variables name="E_PARO_EMERG" typeName="EBOOL" topologicalAddress="%M0"><comment>Factory IO: Paro de emergencia (NC: 1 = liberado)</comment></variables>
+		<variables name="PB_INICIO" typeName="EBOOL" topologicalAddress="%M1"><comment>Factory IO: Pulsador Inicio (tablero)</comment></variables>
+		<variables name="PB_PARADA" typeName="EBOOL" topologicalAddress="%M2"><comment>Factory IO: Pulsador Parada (tablero, NC: 1 = sin pulsar)</comment></variables>
+		<variables name="PB_REARME" typeName="EBOOL" topologicalAddress="%M3"><comment>Factory IO: Pulsador Rearme (tablero)</comment></variables>
+		<variables name="SEL_DRENAR" typeName="EBOOL" topologicalAddress="%M4"><comment>Factory IO: Selector en 1: drenar (no entra mas materia prima)</comment></variables>
+		<variables name="SEL_NORMAL" typeName="EBOOL" topologicalAddress="%M5"><comment>Factory IO: Selector en 0: produccion normal</comment></variables>
+		<variables name="S_EMITIDO" typeName="EBOOL" topologicalAddress="%M6"><comment>Factory IO: Pieza recien emitida en cinta de emisores</comment></variables>
+		<variables name="SR_ENT_SORTER" typeName="EBOOL" topologicalAddress="%M7"><comment>Factory IO: Barrera entrada del sorter (1 = libre)</comment></variables>
+		<variables name="SR_ENT_MC1" typeName="EBOOL" topologicalAddress="%M8"><comment>Factory IO: Barrera entrada Centro 1 (1 = libre)</comment></variables>
+		<variables name="SR_ENT_MC2" typeName="EBOOL" topologicalAddress="%M9"><comment>Factory IO: Barrera entrada Centro 2 (1 = libre)</comment></variables>
+		<variables name="MC1_OCUPADO" typeName="EBOOL" topologicalAddress="%M10"><comment>Factory IO: Centro 1 mecanizando</comment></variables>
+		<variables name="MC1_ERROR" typeName="EBOOL" topologicalAddress="%M11"><comment>Factory IO: Centro 1 con error</comment></variables>
+		<variables name="MC1_ABIERTO" typeName="EBOOL" topologicalAddress="%M12"><comment>Factory IO: Puerta del Centro 1 abierta</comment></variables>
+		<variables name="MC2_OCUPADO" typeName="EBOOL" topologicalAddress="%M13"><comment>Factory IO: Centro 2 mecanizando</comment></variables>
+		<variables name="MC2_ERROR" typeName="EBOOL" topologicalAddress="%M14"><comment>Factory IO: Centro 2 con error</comment></variables>
+		<variables name="MC2_ABIERTO" typeName="EBOOL" topologicalAddress="%M15"><comment>Factory IO: Puerta del Centro 2 abierta</comment></variables>
+		<variables name="SR_SAL_MC1" typeName="EBOOL" topologicalAddress="%M16"><comment>Factory IO: Barrera salida Centro 1 (1 = libre)</comment></variables>
+		<variables name="SR_SAL_MC2" typeName="EBOOL" topologicalAddress="%M17"><comment>Factory IO: Barrera salida Centro 2 (1 = libre)</comment></variables>
+		<variables name="POS_TAPA_LIM" typeName="EBOOL" topologicalAddress="%M18"><comment>Factory IO: Posicionador de tapa: tope arriba</comment></variables>
+		<variables name="POS_TAPA_SUJ" typeName="EBOOL" topologicalAddress="%M19"><comment>Factory IO: Posicionador de tapa: pieza sujeta</comment></variables>
+		<variables name="POS_BASE_LIM" typeName="EBOOL" topologicalAddress="%M20"><comment>Factory IO: Posicionador de base: tope arriba</comment></variables>
+		<variables name="POS_BASE_SUJ" typeName="EBOOL" topologicalAddress="%M21"><comment>Factory IO: Posicionador de base: pieza sujeta</comment></variables>
+		<variables name="PP_DETECTA" typeName="EBOOL" topologicalAddress="%M22"><comment>Factory IO: Pick &amp; Place: pieza bajo la ventosa</comment></variables>
+		<variables name="PP_C_LIM" typeName="EBOOL" topologicalAddress="%M23"><comment>Factory IO: Pick &amp; Place: limite de giro C</comment></variables>
+		<variables name="S_SAL_ENSAMBLE" typeName="EBOOL" topologicalAddress="%M24"><comment>Factory IO: Caja ensamblada saliendo (cinta 2M 6)</comment></variables>
+		<variables name="S_CUCHILLA" typeName="EBOOL" topologicalAddress="%M25"><comment>Factory IO: Caja detenida en la cuchilla bajo la camara</comment></variables>
+		<variables name="SR_DESC12" typeName="EBOOL" topologicalAddress="%M26"><comment>Factory IO: Barrera brazos 1-2 (1 = libre)</comment></variables>
+		<variables name="SR_DESC34" typeName="EBOOL" topologicalAddress="%M27"><comment>Factory IO: Barrera brazos 3-4 (1 = libre)</comment></variables>
+		<variables name="S_ESTIBA1" typeName="EBOOL" topologicalAddress="%M28"><comment>Factory IO: Caja plastica presente en estacion 1</comment></variables>
+		<variables name="S_ESTIBA2" typeName="EBOOL" topologicalAddress="%M29"><comment>Factory IO: Caja plastica presente en estacion 2</comment></variables>
+		<variables name="S_ESTIBA3" typeName="EBOOL" topologicalAddress="%M30"><comment>Factory IO: Caja plastica presente en estacion 3</comment></variables>
+		<variables name="S_ESTIBA4" typeName="EBOOL" topologicalAddress="%M31"><comment>Factory IO: Caja plastica presente en estacion 4</comment></variables>
+		<variables name="S_FIN_LINEA" typeName="EBOOL" topologicalAddress="%M32"><comment>Factory IO: Pieza llego al final de la linea (no clasificada)</comment></variables>
+		<variables name="MC1_TAPAS" typeName="EBOOL" topologicalAddress="%M100"><comment>Factory IO: Centro 1: 1 = fabrica tapa</comment></variables>
+		<variables name="MC1_START" typeName="EBOOL" topologicalAddress="%M101"><comment>Factory IO: Centro 1: arranque</comment></variables>
+		<variables name="MC1_STOP" typeName="EBOOL" topologicalAddress="%M102"><comment>Factory IO: Centro 1: parada</comment></variables>
+		<variables name="MC1_RESET" typeName="EBOOL" topologicalAddress="%M103"><comment>Factory IO: Centro 1: reset</comment></variables>
+		<variables name="MC2_TAPAS" typeName="EBOOL" topologicalAddress="%M104"><comment>Factory IO: Centro 2: 1 = tapa, 0 = base</comment></variables>
+		<variables name="MC2_START" typeName="EBOOL" topologicalAddress="%M105"><comment>Factory IO: Centro 2: arranque</comment></variables>
+		<variables name="MC2_STOP" typeName="EBOOL" topologicalAddress="%M106"><comment>Factory IO: Centro 2: parada</comment></variables>
+		<variables name="MC2_RESET" typeName="EBOOL" topologicalAddress="%M107"><comment>Factory IO: Centro 2: reset</comment></variables>
+		<variables name="EM_VERDE" typeName="EBOOL" topologicalAddress="%M108"><comment>Factory IO: Emisor de materia prima verde</comment></variables>
+		<variables name="EM_AZUL" typeName="EBOOL" topologicalAddress="%M109"><comment>Factory IO: Emisor de materia prima azul</comment></variables>
+		<variables name="C_EMISORES" typeName="EBOOL" topologicalAddress="%M110"><comment>Factory IO: Cinta de los emisores</comment></variables>
+		<variables name="SORT_IZQ" typeName="EBOOL" topologicalAddress="%M111"><comment>Factory IO: Sorter: girar a la izquierda (Centro 2)</comment></variables>
+		<variables name="SORT_DER" typeName="EBOOL" topologicalAddress="%M112"><comment>Factory IO: Sorter: girar a la derecha (Centro 1)</comment></variables>
+		<variables name="SORT_AVANCE" typeName="EBOOL" topologicalAddress="%M113"><comment>Factory IO: Sorter: ruedas en marcha</comment></variables>
+		<variables name="C_ALIM2_A" typeName="EBOOL" topologicalAddress="%M114"><comment>Factory IO: Cinta sorter -&gt; Centro 2 (tramo 1)</comment></variables>
+		<variables name="C_ALIM2_B" typeName="EBOOL" topologicalAddress="%M115"><comment>Factory IO: Cinta sorter -&gt; Centro 2 (tramo 2)</comment></variables>
+		<variables name="C_ALIM1_A" typeName="EBOOL" topologicalAddress="%M116"><comment>Factory IO: Cinta sorter -&gt; Centro 1 (tramo 1)</comment></variables>
+		<variables name="C_ALIM1_B" typeName="EBOOL" topologicalAddress="%M117"><comment>Factory IO: Cinta sorter -&gt; Centro 1 (tramo 2)</comment></variables>
+		<variables name="C_SAL1_A" typeName="EBOOL" topologicalAddress="%M118"><comment>Factory IO: Salida Centro 1 (tramo 1)</comment></variables>
+		<variables name="C_SAL1_B" typeName="EBOOL" topologicalAddress="%M119"><comment>Factory IO: Salida Centro 1 (tramo 2, hasta ensamble)</comment></variables>
+		<variables name="C_SAL2_A" typeName="EBOOL" topologicalAddress="%M120"><comment>Factory IO: Salida Centro 2 (tramo 1)</comment></variables>
+		<variables name="C_SAL2_B" typeName="EBOOL" topologicalAddress="%M121"><comment>Factory IO: Salida Centro 2 (tramo 2, hasta ensamble)</comment></variables>
+		<variables name="POS_TAPA_SUBIR" typeName="EBOOL" topologicalAddress="%M122"><comment>Factory IO: Posicionador de tapa: subir tope</comment></variables>
+		<variables name="POS_TAPA_SUJETAR" typeName="EBOOL" topologicalAddress="%M123"><comment>Factory IO: Posicionador de tapa: sujetar</comment></variables>
+		<variables name="POS_BASE_SUBIR" typeName="EBOOL" topologicalAddress="%M124"><comment>Factory IO: Posicionador de base: subir tope</comment></variables>
+		<variables name="POS_BASE_SUJETAR" typeName="EBOOL" topologicalAddress="%M125"><comment>Factory IO: Posicionador de base: sujetar</comment></variables>
+		<variables name="PP_AGARRAR" typeName="EBOOL" topologicalAddress="%M126"><comment>Factory IO: Pick &amp; Place: ventosa</comment></variables>
+		<variables name="PP_GIRO_C" typeName="EBOOL" topologicalAddress="%M127"><comment>Factory IO: Pick &amp; Place: giro C</comment></variables>
+		<variables name="C_ENSAMBLE" typeName="EBOOL" topologicalAddress="%M128"><comment>Factory IO: Cinta de salida del ensamble</comment></variables>
+		<variables name="C_INCLINADA" typeName="EBOOL" topologicalAddress="%M129"><comment>Factory IO: Cinta inclinada</comment></variables>
+		<variables name="C_CURVA" typeName="EBOOL" topologicalAddress="%M130"><comment>Factory IO: Cinta curva</comment></variables>
+		<variables name="C_ELEVADA" typeName="EBOOL" topologicalAddress="%M131"><comment>Factory IO: Cinta elevada</comment></variables>
+		<variables name="C_VISION" typeName="EBOOL" topologicalAddress="%M132"><comment>Factory IO: Cinta de la camara</comment></variables>
+		<variables name="CUCHILLA" typeName="EBOOL" topologicalAddress="%M133"><comment>Factory IO: Cuchilla de parada bajo la camara (1 = arriba)</comment></variables>
+		<variables name="C_BRAZOS12" typeName="EBOOL" topologicalAddress="%M134"><comment>Factory IO: Cinta de brazos 1 y 2</comment></variables>
+		<variables name="C_BRAZOS34" typeName="EBOOL" topologicalAddress="%M135"><comment>Factory IO: Cinta de brazos 3 y 4</comment></variables>
+		<variables name="BR1_GIRO" typeName="EBOOL" topologicalAddress="%M136"><comment>Factory IO: Brazo 1 (estacion V-V): girar</comment></variables>
+		<variables name="BR1_BANDA" typeName="EBOOL" topologicalAddress="%M137"><comment>Factory IO: Brazo 1: banda</comment></variables>
+		<variables name="BR1_BANDA_R" typeName="EBOOL" topologicalAddress="%M138"><comment>Factory IO: Brazo 1: banda reversa</comment></variables>
+		<variables name="BR2_GIRO" typeName="EBOOL" topologicalAddress="%M139"><comment>Factory IO: Brazo 2 (estacion A-A): girar</comment></variables>
+		<variables name="BR2_BANDA" typeName="EBOOL" topologicalAddress="%M140"><comment>Factory IO: Brazo 2: banda</comment></variables>
+		<variables name="BR2_BANDA_R" typeName="EBOOL" topologicalAddress="%M141"><comment>Factory IO: Brazo 2: banda reversa</comment></variables>
+		<variables name="BR3_GIRO" typeName="EBOOL" topologicalAddress="%M142"><comment>Factory IO: Brazo 3 (estacion A-V): girar</comment></variables>
+		<variables name="BR3_BANDA" typeName="EBOOL" topologicalAddress="%M143"><comment>Factory IO: Brazo 3: banda</comment></variables>
+		<variables name="BR3_BANDA_R" typeName="EBOOL" topologicalAddress="%M144"><comment>Factory IO: Brazo 3: banda reversa</comment></variables>
+		<variables name="BR4_GIRO" typeName="EBOOL" topologicalAddress="%M145"><comment>Factory IO: Brazo 4 (estacion V-A): girar</comment></variables>
+		<variables name="BR4_BANDA" typeName="EBOOL" topologicalAddress="%M146"><comment>Factory IO: Brazo 4: banda</comment></variables>
+		<variables name="BR4_BANDA_R" typeName="EBOOL" topologicalAddress="%M147"><comment>Factory IO: Brazo 4: banda reversa</comment></variables>
+		<variables name="C_EST2" typeName="EBOOL" topologicalAddress="%M148"><comment>Factory IO: Cinta de la rampa, estacion 2</comment></variables>
+		<variables name="C_EST3" typeName="EBOOL" topologicalAddress="%M149"><comment>Factory IO: Cinta de la rampa, estacion 3</comment></variables>
+		<variables name="C_EST4" typeName="EBOOL" topologicalAddress="%M150"><comment>Factory IO: Cinta de la rampa, estacion 4</comment></variables>
+		<variables name="EM_CAJA1" typeName="EBOOL" topologicalAddress="%M151"><comment>Factory IO: Emisor de caja plastica + estiba, estacion 1</comment></variables>
+		<variables name="EM_CAJA2" typeName="EBOOL" topologicalAddress="%M152"><comment>Factory IO: Emisor de caja plastica + estiba, estacion 2</comment></variables>
+		<variables name="EM_CAJA3" typeName="EBOOL" topologicalAddress="%M153"><comment>Factory IO: Emisor de caja plastica + estiba, estacion 3</comment></variables>
+		<variables name="EM_CAJA4" typeName="EBOOL" topologicalAddress="%M154"><comment>Factory IO: Emisor de caja plastica + estiba, estacion 4</comment></variables>
+		<variables name="ROD1" typeName="EBOOL" topologicalAddress="%M155"><comment>Factory IO: Rodillos de salida, estacion 1</comment></variables>
+		<variables name="ROD2" typeName="EBOOL" topologicalAddress="%M156"><comment>Factory IO: Rodillos de salida, estacion 2</comment></variables>
+		<variables name="ROD4" typeName="EBOOL" topologicalAddress="%M157"><comment>Factory IO: Rodillos de salida, estacion 4</comment></variables>
+		<variables name="REM1" typeName="EBOOL" topologicalAddress="%M158"><comment>Factory IO: Retira canasta despachada, estacion 1</comment></variables>
+		<variables name="REM2" typeName="EBOOL" topologicalAddress="%M159"><comment>Factory IO: Retira canasta despachada, estacion 2</comment></variables>
+		<variables name="REM3" typeName="EBOOL" topologicalAddress="%M160"><comment>Factory IO: Retira canasta despachada, estacion 3</comment></variables>
+		<variables name="REM4" typeName="EBOOL" topologicalAddress="%M161"><comment>Factory IO: Retira canasta despachada, estacion 4</comment></variables>
+		<variables name="L_INICIO" typeName="EBOOL" topologicalAddress="%M162"><comment>Factory IO: Luz del pulsador Inicio</comment></variables>
+		<variables name="L_PARADA" typeName="EBOOL" topologicalAddress="%M163"><comment>Factory IO: Luz del pulsador Parada</comment></variables>
+		<variables name="L_REARME" typeName="EBOOL" topologicalAddress="%M164"><comment>Factory IO: Luz del pulsador Rearme</comment></variables>
+		<variables name="VIS_SORTER" typeName="INT" topologicalAddress="%MW0"><comment>Factory IO: Camara de clasificacion (codigo de pieza)</comment></variables>
+		<variables name="VIS_TAPA" typeName="INT" topologicalAddress="%MW1"><comment>Factory IO: Camara sobre el punto de ensamble de la tapa (presencia y color)</comment></variables>
+		<variables name="VIS_BASE" typeName="INT" topologicalAddress="%MW2"><comment>Factory IO: Camara sobre el punto de ensamble de la base (presencia y color)</comment></variables>
+		<variables name="MC1_PROGRESO" typeName="INT" topologicalAddress="%MW3"><comment>Factory IO: Avance del mecanizado Centro 1 (%)</comment></variables>
+		<variables name="MC2_PROGRESO" typeName="INT" topologicalAddress="%MW4"><comment>Factory IO: Avance del mecanizado Centro 2 (%)</comment></variables>
+		<variables name="PP_X_POS" typeName="INT" topologicalAddress="%MW5"><comment>Factory IO: Pick &amp; Place: posicion X (V x 100)</comment></variables>
+		<variables name="PP_Y_POS" typeName="INT" topologicalAddress="%MW6"><comment>Factory IO: Pick &amp; Place: posicion Y (V x 100)</comment></variables>
+		<variables name="PP_Z_POS" typeName="INT" topologicalAddress="%MW7"><comment>Factory IO: Pick &amp; Place: posicion Z (V x 100)</comment></variables>
+		<variables name="DSP_TAPAS" typeName="INT" topologicalAddress="%MW20"><comment>Factory IO: Display junto al Centro 1: tapas fabricadas</comment></variables>
+		<variables name="DSP_BASES" typeName="INT" topologicalAddress="%MW21"><comment>Factory IO: Display junto al Centro 2: bases fabricadas</comment></variables>
+		<variables name="DSP_CAJAS" typeName="INT" topologicalAddress="%MW22"><comment>Factory IO: Display tablero: cajas ensambladas</comment></variables>
+		<variables name="DSP_ESTADO" typeName="INT" topologicalAddress="%MW23"><comment>Factory IO: Display tablero: estado (1..5) o codigo de alarma</comment></variables>
+		<variables name="DSP_CANASTAS" typeName="INT" topologicalAddress="%MW24"><comment>Factory IO: Display tablero: canastas despachadas</comment></variables>
+		<variables name="PP_X_SP" typeName="INT" topologicalAddress="%MW25"><comment>Factory IO: Pick &amp; Place: consigna X (V x 100)</comment></variables>
+		<variables name="PP_Y_SP" typeName="INT" topologicalAddress="%MW26"><comment>Factory IO: Pick &amp; Place: consigna Y (V x 100)</comment></variables>
+		<variables name="PP_Z_SP" typeName="INT" topologicalAddress="%MW27"><comment>Factory IO: Pick &amp; Place: consigna Z (V x 100)</comment></variables>
+		<variables name="C_EST1_VEL" typeName="INT" topologicalAddress="%MW28"><comment>Factory IO: Cinta de la rampa estacion 1 (analogica, V x 100)</comment></variables>
+		<variables name="ROD3_VEL" typeName="INT" topologicalAddress="%MW29"><comment>Factory IO: Rodillos estacion 3 (analogicos, V x 100)</comment></variables>
+		<variables name="HMI_INICIO" typeName="EBOOL" topologicalAddress="%M200"><comment>HMI: Boton Inicio (momentaneo)</comment></variables>
+		<variables name="HMI_PARADA" typeName="EBOOL" topologicalAddress="%M201"><comment>HMI: Boton Parada (momentaneo)</comment></variables>
+		<variables name="HMI_REARME" typeName="EBOOL" topologicalAddress="%M202"><comment>HMI: Boton Rearme (momentaneo)</comment></variables>
+		<variables name="HMI_EMERG" typeName="EBOOL" topologicalAddress="%M203"><comment>HMI: Emergencia desde HMI (1 = activa)</comment></variables>
+		<variables name="HMI_RECONOCER" typeName="EBOOL" topologicalAddress="%M204"><comment>HMI: Reconocer alarmas (momentaneo)</comment></variables>
+		<variables name="HMI_CARGAR" typeName="EBOOL" topologicalAddress="%M205"><comment>HMI: Cargar pedido (momentaneo)</comment></variables>
+		<variables name="HMI_BORRAR" typeName="EBOOL" topologicalAddress="%M206"><comment>HMI: Borrar pedido (momentaneo)</comment></variables>
+		<variables name="ST_EMERG" typeName="EBOOL" topologicalAddress="%M220"><comment>Estado Emergencia</comment></variables>
+		<variables name="ST_REPOSO" typeName="EBOOL" topologicalAddress="%M221"><comment>Estado Reposo</comment></variables>
+		<variables name="ST_REARME" typeName="EBOOL" topologicalAddress="%M222"><comment>Estado Rearme (limpieza)</comment></variables>
+		<variables name="ST_LISTO" typeName="EBOOL" topologicalAddress="%M223"><comment>Estado Listo</comment></variables>
+		<variables name="ST_AUTO" typeName="EBOOL" topologicalAddress="%M224"><comment>Estado Automatico</comment></variables>
+		<variables name="PEDIDO_ACTIVO" typeName="EBOOL" topologicalAddress="%M225"><comment>Hay pedido cargado</comment></variables>
+		<variables name="PEDIDO_VALIDO" typeName="EBOOL" topologicalAddress="%M226"><comment>Pedido valido para iniciar</comment></variables>
+		<variables name="PEDIDO_COMPLETO" typeName="EBOOL" topologicalAddress="%M227"><comment>Pedido terminado (ultima canasta despachada)</comment></variables>
+		<variables name="ALARMA_ACTIVA" typeName="EBOOL" topologicalAddress="%M228"><comment>Hay alguna alarma</comment></variables>
+		<variables name="MARCHA" typeName="EBOOL" topologicalAddress="%M229"><comment>Planta en movimiento (Auto o Rearme)</comment></variables>
+		<variables name="PURGA" typeName="EBOOL" topologicalAddress="%M230"><comment>Limpieza en curso (accion del Grafcet REARME)</comment></variables>
+		<variables name="TAPA_LISTA" typeName="EBOOL" topologicalAddress="%M231"><comment>Tapa sujeta en el ensamble</comment></variables>
+		<variables name="BASE_LISTA" typeName="EBOOL" topologicalAddress="%M232"><comment>Base sujeta en el ensamble</comment></variables>
+		<variables name="AL_MC1_ERROR" typeName="EBOOL" topologicalAddress="%M240"><comment>Alarma 1: Centro 1 con error</comment></variables>
+		<variables name="AL_MC2_ERROR" typeName="EBOOL" topologicalAddress="%M241"><comment>Alarma 2: Centro 2 con error</comment></variables>
+		<variables name="AL_PIEZA_PERDIDA" typeName="EBOOL" topologicalAddress="%M242"><comment>Alarma 3: pieza perdida (se vuelve a fabricar)</comment></variables>
+		<variables name="AL_ESTANCADO" typeName="EBOOL" topologicalAddress="%M243"><comment>Alarma 4: linea detenida 60 s, se relanzo lo que falta</comment></variables>
+		<variables name="AL_NO_CLASIF" typeName="EBOOL" topologicalAddress="%M244"><comment>Alarma 5: pieza sin clasificar</comment></variables>
+		<variables name="AL_LIMPIEZA" typeName="EBOOL" topologicalAddress="%M245"><comment>Alarma 6: la limpieza no termino</comment></variables>
+		<variables name="AL_VISION" typeName="EBOOL" topologicalAddress="%M246"><comment>Alarma 7: la camara no coincide con la tapa esperada</comment></variables>
+		<variables name="AL_PP" typeName="EBOOL" topologicalAddress="%M247"><comment>Alarma 8: falla del Pick &amp; Place (union tapa+base fallida o no llega a la posicion)</comment></variables>
+		<variables name="AL_ESTACION" typeName="EBOOL" topologicalAddress="%M248"><comment>Alarma 9: estacion sin caja plastica</comment></variables>
+		<variables name="AL_PEDIDO_INV" typeName="EBOOL" topologicalAddress="%M249"><comment>Alarma 10: pedido invalido</comment></variables>
+		<variables name="HMI_CAN_VV" typeName="INT" topologicalAddress="%MW100"><comment>HMI pedido: Canastas Verde-Verde (0..20)</comment></variables>
+		<variables name="HMI_CAN_AA" typeName="INT" topologicalAddress="%MW101"><comment>HMI pedido: Canastas Azul-Azul (0..20)</comment></variables>
+		<variables name="HMI_CAN_AV" typeName="INT" topologicalAddress="%MW102"><comment>HMI pedido: Canastas Azul-Verde (0..20)</comment></variables>
+		<variables name="HMI_CAN_VA" typeName="INT" topologicalAddress="%MW103"><comment>HMI pedido: Canastas Verde-Azul (0..20)</comment></variables>
+		<variables name="HMI_CXC_VV" typeName="INT" topologicalAddress="%MW104"><comment>HMI pedido: Cajas por canasta V-V (1..4)</comment></variables>
+		<variables name="HMI_CXC_AA" typeName="INT" topologicalAddress="%MW105"><comment>HMI pedido: Cajas por canasta A-A (1..4)</comment></variables>
+		<variables name="HMI_CXC_AV" typeName="INT" topologicalAddress="%MW106"><comment>HMI pedido: Cajas por canasta A-V (1..4)</comment></variables>
+		<variables name="HMI_CXC_VA" typeName="INT" topologicalAddress="%MW107"><comment>HMI pedido: Cajas por canasta V-A (1..4)</comment></variables>
+		<variables name="ESTADO" typeName="INT" topologicalAddress="%MW110"><comment>1 Emergencia 2 Reposo 3 Rearme 4 Listo 5 Automatico</comment></variables>
+		<variables name="HMI_PASO_REARME" typeName="INT" topologicalAddress="%MW111"><comment>Rearme: 1 home 2 purga 3 evacuar 4 fin 9 falla</comment></variables>
+		<variables name="AVANCE_PCT" typeName="INT" topologicalAddress="%MW112"><comment>Avance del pedido en %</comment></variables>
+		<variables name="CANASTAS_TOTAL" typeName="INT" topologicalAddress="%MW113"><comment>Canastas pedidas</comment></variables>
+		<variables name="CANASTAS_HECHAS" typeName="INT" topologicalAddress="%MW114"><comment>Canastas despachadas</comment></variables>
+		<variables name="CAJAS_TOTAL" typeName="INT" topologicalAddress="%MW115"><comment>Cajas pedidas</comment></variables>
+		<variables name="CAJAS_HECHAS" typeName="INT" topologicalAddress="%MW116"><comment>Cajas puestas en canastas</comment></variables>
+		<variables name="ALARMA_CODIGO" typeName="INT" topologicalAddress="%MW117"><comment>Codigo de la alarma activa</comment></variables>
+		<variables name="DESTINO_HMI" typeName="INT" topologicalAddress="%MW118"><comment>Estacion a la que va la caja en la camara</comment></variables>
+		<variables name="VIS_ULTIMO" typeName="INT" topologicalAddress="%MW119"><comment>Ultimo codigo de la camara</comment></variables>
+		<variables name="HMI_WIP" typeName="INT" topologicalAddress="%MW120"><comment>Cajas en proceso</comment></variables>
+		<variables name="HMI_MC1_PIEZAS" typeName="INT" topologicalAddress="%MW121"><comment>Piezas hechas por el Centro 1</comment></variables>
+		<variables name="HMI_MC2_PIEZAS" typeName="INT" topologicalAddress="%MW122"><comment>Piezas hechas por el Centro 2</comment></variables>
+		<variables name="ENSAMBLADAS" typeName="INT" topologicalAddress="%MW123"><comment>Cajas ensambladas</comment></variables>
+		<variables name="HMI_REQ_VV" typeName="INT" topologicalAddress="%MW130"><comment>VV: cajas pedidas</comment></variables>
+		<variables name="HMI_REQ_AA" typeName="INT" topologicalAddress="%MW131"><comment>AA: cajas pedidas</comment></variables>
+		<variables name="HMI_REQ_AV" typeName="INT" topologicalAddress="%MW132"><comment>AV: cajas pedidas</comment></variables>
+		<variables name="HMI_REQ_VA" typeName="INT" topologicalAddress="%MW133"><comment>VA: cajas pedidas</comment></variables>
+		<variables name="HMI_DESP_VV" typeName="INT" topologicalAddress="%MW134"><comment>VV: cajas despachadas</comment></variables>
+		<variables name="HMI_DESP_AA" typeName="INT" topologicalAddress="%MW135"><comment>AA: cajas despachadas</comment></variables>
+		<variables name="HMI_DESP_AV" typeName="INT" topologicalAddress="%MW136"><comment>AV: cajas despachadas</comment></variables>
+		<variables name="HMI_DESP_VA" typeName="INT" topologicalAddress="%MW137"><comment>VA: cajas despachadas</comment></variables>
+		<variables name="HMI_FALTA_VV" typeName="INT" topologicalAddress="%MW138"><comment>VV: cajas que faltan</comment></variables>
+		<variables name="HMI_FALTA_AA" typeName="INT" topologicalAddress="%MW139"><comment>AA: cajas que faltan</comment></variables>
+		<variables name="HMI_FALTA_AV" typeName="INT" topologicalAddress="%MW140"><comment>AV: cajas que faltan</comment></variables>
+		<variables name="HMI_FALTA_VA" typeName="INT" topologicalAddress="%MW141"><comment>VA: cajas que faltan</comment></variables>
+		<variables name="HMI_CANH_VV" typeName="INT" topologicalAddress="%MW142"><comment>VV: canastas despachadas</comment></variables>
+		<variables name="HMI_CANH_AA" typeName="INT" topologicalAddress="%MW143"><comment>AA: canastas despachadas</comment></variables>
+		<variables name="HMI_CANH_AV" typeName="INT" topologicalAddress="%MW144"><comment>AV: canastas despachadas</comment></variables>
+		<variables name="HMI_CANH_VA" typeName="INT" topologicalAddress="%MW145"><comment>VA: canastas despachadas</comment></variables>
+		<variables name="HMI_ENCAN_VV" typeName="INT" topologicalAddress="%MW146"><comment>VV: cajas en la canasta actual</comment></variables>
+		<variables name="HMI_ENCAN_AA" typeName="INT" topologicalAddress="%MW147"><comment>AA: cajas en la canasta actual</comment></variables>
+		<variables name="HMI_ENCAN_AV" typeName="INT" topologicalAddress="%MW148"><comment>AV: cajas en la canasta actual</comment></variables>
+		<variables name="HMI_ENCAN_VA" typeName="INT" topologicalAddress="%MW149"><comment>VA: cajas en la canasta actual</comment></variables>
+		<variables name="PZ_PED_TV" typeName="INT" topologicalAddress="%MW150"><comment>tapa verde: pedidas</comment></variables>
+		<variables name="PZ_PED_TA" typeName="INT" topologicalAddress="%MW151"><comment>tapa azul: pedidas</comment></variables>
+		<variables name="PZ_PED_BV" typeName="INT" topologicalAddress="%MW152"><comment>base verde: pedidas</comment></variables>
+		<variables name="PZ_PED_BA" typeName="INT" topologicalAddress="%MW153"><comment>base azul: pedidas</comment></variables>
+		<variables name="PZ_FAB_TV" typeName="INT" topologicalAddress="%MW154"><comment>tapa verde: fabricadas</comment></variables>
+		<variables name="PZ_FAB_TA" typeName="INT" topologicalAddress="%MW155"><comment>tapa azul: fabricadas</comment></variables>
+		<variables name="PZ_FAB_BV" typeName="INT" topologicalAddress="%MW156"><comment>base verde: fabricadas</comment></variables>
+		<variables name="PZ_FAB_BA" typeName="INT" topologicalAddress="%MW157"><comment>base azul: fabricadas</comment></variables>
+		<variables name="PZ_PROC_TV" typeName="INT" topologicalAddress="%MW158"><comment>tapa verde: en proceso</comment></variables>
+		<variables name="PZ_PROC_TA" typeName="INT" topologicalAddress="%MW159"><comment>tapa azul: en proceso</comment></variables>
+		<variables name="PZ_PROC_BV" typeName="INT" topologicalAddress="%MW160"><comment>base verde: en proceso</comment></variables>
+		<variables name="PZ_PROC_BA" typeName="INT" topologicalAddress="%MW161"><comment>base azul: en proceso</comment></variables>
+		<variables name="PZ_FALTA_TV" typeName="INT" topologicalAddress="%MW162"><comment>tapa verde: faltan</comment></variables>
+		<variables name="PZ_FALTA_TA" typeName="INT" topologicalAddress="%MW163"><comment>tapa azul: faltan</comment></variables>
+		<variables name="PZ_FALTA_BV" typeName="INT" topologicalAddress="%MW164"><comment>base verde: faltan</comment></variables>
+		<variables name="PZ_FALTA_BA" typeName="INT" topologicalAddress="%MW165"><comment>base azul: faltan</comment></variables>
+		<variables name="HMI_DSP_PASO" typeName="INT" topologicalAddress="%MW124"><comment>Diagnostico: Paso del despacho</comment></variables>
+		<variables name="HMI_ALI_PASO" typeName="INT" topologicalAddress="%MW125"><comment>Diagnostico: Paso de la alimentacion</comment></variables>
+		<variables name="HMI_FD_N" typeName="INT" topologicalAddress="%MW126"><comment>Diagnostico: Cajas en camino a la camara</comment></variables>
+		<variables name="HMI_SORT_PASO" typeName="INT" topologicalAddress="%MW127"><comment>Diagnostico: Paso del sorter</comment></variables>
+		<variables name="HMI_EST1" typeName="INT" topologicalAddress="%MW166"><comment>Diagnostico: estado estacion 1</comment></variables>
+		<variables name="HMI_EST2" typeName="INT" topologicalAddress="%MW167"><comment>Diagnostico: estado estacion 2</comment></variables>
+		<variables name="HMI_EST3" typeName="INT" topologicalAddress="%MW168"><comment>Diagnostico: estado estacion 3</comment></variables>
+		<variables name="HMI_EST4" typeName="INT" topologicalAddress="%MW169"><comment>Diagnostico: estado estacion 4</comment></variables>
+		<variables name="CNT_PV" typeName="INT" topologicalAddress="%MW170"><comment>Diagnostico: pulsos emisor verde</comment></variables>
+		<variables name="CNT_PA" typeName="INT" topologicalAddress="%MW171"><comment>Diagnostico: pulsos emisor azul</comment></variables>
+		<variables name="CNT_EMIT" typeName="INT" topologicalAddress="%MW172"><comment>Diagnostico: piezas vistas en S_EMITIDO</comment></variables>
+		<variables name="CNT_DER" typeName="INT" topologicalAddress="%MW173"><comment>Diagnostico: piezas desviadas a la derecha (tapas)</comment></variables>
+		<variables name="CNT_IZQ" typeName="INT" topologicalAddress="%MW174"><comment>Diagnostico: piezas desviadas a la izquierda (bases)</comment></variables>
+		<variables name="CNT_SINRUTA" typeName="INT" topologicalAddress="%MW175"><comment>Diagnostico: piezas que llegaron al sorter sin ruta</comment></variables>
+		<variables name="CNT_ENT1" typeName="INT" topologicalAddress="%MW176"><comment>Diagnostico: piezas que entraron al Centro 1</comment></variables>
+		<variables name="CNT_ENT2" typeName="INT" topologicalAddress="%MW177"><comment>Diagnostico: piezas que entraron al Centro 2</comment></variables>
+		<variables name="HMI_E_ESPERA" typeName="EBOOL" topologicalAddress="%M233"><comment>Diagnostico: Pick &amp; Place en reposo (paso E_ESPERA)</comment></variables>
+		<variables name="UNION_FALLIDA" typeName="EBOOL" topologicalAddress="%M234"><comment>Union tapa+base fallida: celda detenida, retirar la caja del punto de la base y Rearme</comment></variables>
+		<variables name="AVISO_ACTIVO" typeName="EBOOL" topologicalAddress="%M235"><comment>Hay un aviso para el operador (abre la ventana emergente de la HMI)</comment></variables>
+		<variables name="AVISO_CODIGO" typeName="INT" topologicalAddress="%MW178"><comment>Aviso: 1 falta Rearme 2 sin pedido valido 3 pedido ya completo 4 emergencia activa 5 Rearme no necesario 6 union fallida 7 limpieza en curso 8 pedido completado 9 pedido solo en Reposo/Listo 10 pedido invalido 11 pedido cargado</comment></variables>
+		<variables name="PP_Z_TRANS" typeName="INT" topologicalAddress="%MW180"><comment>Pick &amp; Place: Z de transito (2.0)</comment></variables>
+		<variables name="PP_TAPA_X" typeName="INT" topologicalAddress="%MW181"><comment>Pick &amp; Place: Tomar tapa X (8.0)</comment></variables>
+		<variables name="PP_TAPA_Y" typeName="INT" topologicalAddress="%MW182"><comment>Pick &amp; Place: Tomar tapa Y (1.4)</comment></variables>
+		<variables name="PP_TAPA_Z" typeName="INT" topologicalAddress="%MW183"><comment>Pick &amp; Place: Tomar tapa Z (8.0)</comment></variables>
+		<variables name="PP_BASE_X" typeName="INT" topologicalAddress="%MW184"><comment>Pick &amp; Place: Unir en base X (2.7)</comment></variables>
+		<variables name="PP_BASE_Y" typeName="INT" topologicalAddress="%MW185"><comment>Pick &amp; Place: Unir en base Y (1.4)</comment></variables>
+		<variables name="PP_BASE_Z" typeName="INT" topologicalAddress="%MW186"><comment>Pick &amp; Place: Unir en base Z (8.0)</comment></variables>
+		<variables name="PP_SAL_X" typeName="INT" topologicalAddress="%MW187"><comment>Pick &amp; Place: Dejar caja X (5.0)</comment></variables>
+		<variables name="PP_SAL_Y" typeName="INT" topologicalAddress="%MW188"><comment>Pick &amp; Place: Dejar caja Y (10)</comment></variables>
+		<variables name="PP_SAL_Z" typeName="INT" topologicalAddress="%MW189"><comment>Pick &amp; Place: Dejar caja Z (7.0)</comment></variables>
+		<variables name="PP_BASE_SOLA_Z" typeName="INT" topologicalAddress="%MW190"><comment>Pick &amp; Place: Tomar base suelta Z (limpieza)</comment></variables>
+		<variables name="PP_TOL" typeName="INT" topologicalAddress="%MW191"><comment>Pick &amp; Place: Tolerancia de posicion</comment></variables>
+		<variables name="I" typeName="INT"></variables>
+		<variables name="K" typeName="INT"></variables>
+		<variables name="N" typeName="INT"></variables>
+		<variables name="TOTAL_TMP" typeName="INT"></variables>
+		<variables name="ELEGIDO" typeName="INT"></variables>
+		<variables name="ALI_PASO" typeName="INT"></variables>
+		<variables name="ALI_ULT" typeName="INT"></variables>
+		<variables name="ALI_COLOR" typeName="INT"></variables>
+		<variables name="ALI_COLOR_TAPA" typeName="INT"></variables>
+		<variables name="ALI_COLOR_BASE" typeName="INT"></variables>
+		<variables name="RUTA_PEND" typeName="INT"></variables>
+		<variables name="SORT_PASO" typeName="INT"></variables>
+		<variables name="SORT_DIR" typeName="INT"></variables>
+		<variables name="WIP" typeName="INT"></variables>
+		<variables name="FAB_TV" typeName="INT"></variables>
+		<variables name="FAB_TA" typeName="INT"></variables>
+		<variables name="FAB_BV" typeName="INT"></variables>
+		<variables name="FAB_BA" typeName="INT"></variables>
+		<variables name="COLOR_TAPA" typeName="INT"></variables>
+		<variables name="COLOR_BASE" typeName="INT"></variables>
+		<variables name="PP_X_OBJ" typeName="INT"></variables>
+		<variables name="PP_Y_OBJ" typeName="INT"></variables>
+		<variables name="PP_Z_OBJ" typeName="INT"></variables>
+		<variables name="PP_X_SEG" typeName="INT"></variables>
+		<variables name="PP_Y_SEG" typeName="INT"></variables>
+		<variables name="DSP_PASO" typeName="INT"></variables>
+		<variables name="DSP_PASO_ANT" typeName="INT"></variables>
+		<variables name="DSP_DEST" typeName="INT"></variables>
+		<variables name="DSP_COMB" typeName="INT"></variables>
+		<variables name="VIS_COLOR" typeName="INT"></variables>
+		<variables name="B_COL" typeName="INT"></variables>
+		<variables name="T_COL" typeName="INT"></variables>
+		<variables name="COMB_NUEVA" typeName="INT"></variables>
+		<variables name="FD_IN" typeName="INT"></variables>
+		<variables name="FD_OUT" typeName="INT"></variables>
+		<variables name="FD_N" typeName="INT"></variables>
+		<variables name="EST_DESC" typeName="INT"></variables>
+		<variables name="EN_COLA" typeName="INT"></variables>
+		<variables name="MC1_PIEZAS" typeName="INT"></variables>
+		<variables name="MC2_PIEZAS" typeName="INT"></variables>
+		<variables name="PP_Z_DET" typeName="INT"></variables>
+		<variables name="AV_NUEVO" typeName="INT"></variables>
+		<variables name="X_DEST" typeName="INT"></variables>
+		<variables name="Y_DEST" typeName="INT"></variables>
+		<variables name="PP_Z_CARGA" typeName="INT"><comment>Z con la caja agarrada (V x 100): mas alta que la de transito</comment><variableInit value="100"></variableInit></variables>
+		<variables name="WIP_MAX" typeName="INT"><comment>Cajas en proceso a la vez (2: una sola pieza esperando por centro)</comment><variableInit value="2"></variableInit></variables>
+		<variables name="PED_OK" typeName="BOOL"></variables>
+		<variables name="COMPLETO_TMP" typeName="BOOL"></variables>
+		<variables name="ALIMENTAR" typeName="BOOL"></variables>
+		<variables name="SORT_HECHO" typeName="BOOL"></variables>
+		<variables name="PP_Z_ARRIBA" typeName="BOOL"></variables>
+		<variables name="PP_X_OK" typeName="BOOL"></variables>
+		<variables name="PP_Y_OK" typeName="BOOL"></variables>
+		<variables name="PP_Z_OK" typeName="BOOL"></variables>
+		<variables name="SOLA_ES_TAPA" typeName="BOOL"></variables>
+		<variables name="ACTIVIDAD" typeName="BOOL"></variables>
+		<variables name="MOVIMIENTO" typeName="BOOL"></variables>
+		<variables name="LINEA_VACIA" typeName="BOOL"></variables>
+		<variables name="CUCH_ARRIBA" typeName="BOOL"></variables>
+		<variables name="LLEGO" typeName="BOOL"></variables>
+		<variables name="C_EST1_ON" typeName="BOOL"></variables>
+		<variables name="ROD3_ON" typeName="BOOL"></variables>
+		<variables name="TAPA_EN_PUNTO" typeName="BOOL"></variables>
+		<variables name="BASE_EN_PUNTO" typeName="BOOL"></variables>
+		<variables name="PRES_TAPA" typeName="BOOL"></variables>
+		<variables name="PRES_BASE" typeName="BOOL"></variables>
+		<variables name="ES_VERDE_T" typeName="BOOL"></variables>
+		<variables name="ES_VERDE_B" typeName="BOOL"></variables>
+		<variables name="VIS_A_T" typeName="BOOL"></variables>
+		<variables name="VIS_B_T" typeName="BOOL"></variables>
+		<variables name="VIS_A_B" typeName="BOOL"></variables>
+		<variables name="VIS_B_B" typeName="BOOL"></variables>
+		<variables name="MC1_FALLA" typeName="BOOL"></variables>
+		<variables name="MC2_FALLA" typeName="BOOL"></variables>
+		<variables name="MC1_EN_CURSO" typeName="BOOL"></variables>
+		<variables name="MC2_EN_CURSO" typeName="BOOL"></variables>
+		<variables name="PP_AGARRA" typeName="BOOL"></variables>
+		<variables name="PP_EN_CICLO" typeName="BOOL"></variables>
+		<variables name="DET_SAL_T" typeName="BOOL"></variables>
+		<variables name="DET_SAL_B" typeName="BOOL"></variables>
+		<variables name="ESTANC_ANT" typeName="BOOL"></variables>
+		<variables name="BASE_QUEDO" typeName="BOOL"></variables>
+		<variables name="BASE_VISTA" typeName="BOOL"></variables>
+		<variables name="T_A_SALIDA" typeName="BOOL"></variables>
+		<variables name="T_UNION_FALLA" typeName="BOOL"></variables>
+		<variables name="EMITIENDO" typeName="BOOL"></variables>
+		<variables name="FIN_VISTO" typeName="BOOL"></variables>
+		<variables name="REARME_FIN" typeName="BOOL"></variables>
+		<variables name="REARME_FALLA" typeName="BOOL"></variables>
+		<variables name="T_ENSAMBLAR" typeName="BOOL"></variables>
+		<variables name="T_SOLA" typeName="BOOL"></variables>
+		<variables name="T_Z_OK" typeName="BOOL"></variables>
+		<variables name="T_TOPES_ABAJO" typeName="BOOL"></variables>
+		<variables name="T_XY_OK" typeName="BOOL"></variables>
+		<variables name="T_BAJO_TAPA" typeName="BOOL"></variables>
+		<variables name="T_TOMADO" typeName="BOOL"></variables>
+		<variables name="T_BAJO_BASE" typeName="BOOL"></variables>
+		<variables name="T_UNIDO" typeName="BOOL"></variables>
+		<variables name="T_BAJO_SAL" typeName="BOOL"></variables>
+		<variables name="T_SUELTO" typeName="BOOL"></variables>
+		<variables name="T_BAJO_SOLA" typeName="BOOL"></variables>
+		<variables name="T_TOMADA_SOLA" typeName="BOOL"></variables>
+		<variables name="T_BAJO_SAL_S" typeName="BOOL"></variables>
+		<variables name="T_SUELTA_SOLA" typeName="BOOL"></variables>
+		<variables name="T_R_INICIO" typeName="BOOL"></variables>
+		<variables name="T_R_SALIR" typeName="BOOL"></variables>
+		<variables name="T_HOME_MC" typeName="BOOL"></variables>
+		<variables name="T_HOME_PP" typeName="BOOL"></variables>
+		<variables name="T_HOME_CLA" typeName="BOOL"></variables>
+		<variables name="T_LINEA_VACIA" typeName="BOOL"></variables>
+		<variables name="T_LIMPIEZA_FALLA" typeName="BOOL"></variables>
+		<variables name="T_EVACUADO" typeName="BOOL"></variables>
+		<variables name="A_XY_TAPA" typeName="BOOL"></variables>
+		<variables name="A_XY_BASE" typeName="BOOL"></variables>
+		<variables name="A_XY_SAL" typeName="BOOL"></variables>
+		<variables name="A_XY_SOLA" typeName="BOOL"></variables>
+		<variables name="A_Z_TAPA" typeName="BOOL"></variables>
+		<variables name="A_Z_BASE" typeName="BOOL"></variables>
+		<variables name="A_Z_SAL" typeName="BOOL"></variables>
+		<variables name="A_Z_SOLA" typeName="BOOL"></variables>
+		<variables name="A_SOLTAR_TAPA" typeName="BOOL"></variables>
+		<variables name="A_SOLTAR_BASE" typeName="BOOL"></variables>
+		<variables name="A_ENSAMBLADA" typeName="BOOL"></variables>
+		<variables name="A_DESCARTE_SOLA" typeName="BOOL"></variables>
+		<variables name="A_HOME_MC" typeName="BOOL"></variables>
+		<variables name="A_HOME_PP" typeName="BOOL"></variables>
+		<variables name="A_HOME_CLA" typeName="BOOL"></variables>
+		<variables name="A_EVACUAR" typeName="BOOL"></variables>
+		<variables name="A_XY_CTRL" typeName="BOOL"></variables>
+		<variables name="A_Z_CARGA" typeName="BOOL"></variables>
+		<variables name="T_F_BAJO" typeName="BOOL"></variables>
+		<variables name="T_F_SUELTO" typeName="BOOL"></variables>
+		<variables name="T_F_FIN" typeName="BOOL"></variables>
+		<variables name="EMERG_ACT" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="CMD_PARADA" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="CMD_INICIO" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="CMD_REARME" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="FALLA_MAQUINA" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="ACK_ALARMAS" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="RESET_GRAFCET" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_ENT_SORTER" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_ENT_MC1" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_ENT_MC2" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_SAL_MC1" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_SAL_MC2" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_DESC12" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="S_DESC34" typeName="EBOOL"><comment>LD MODOS</comment></variables>
+		<variables name="BASE_DE" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="TAPA_DE" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="PED_CAN" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="PED_CXC" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="CANAS" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="CXC" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="REQ_C" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="LANZ" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="DESP" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="CANH" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="ENCAN" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="EST_EST" typeName="ARRAY[1..4] OF INT"></variables>
+		<variables name="FIFO_DESP" typeName="ARRAY[0..15] OF INT"><comment>Cola de combinaciones entre ensamble y camara</comment></variables>
+		<variables name="BR_ON" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="EST_LISTA" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="ESTIBA" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="EM_CJ" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="ROD_ON" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="REM_ON" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="CON_CAJA" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="SIN_CAJA" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="DESCARTE" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="EST_TIN" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="EST_TQ" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="EST_TPT" typeName="ARRAY[1..4] OF TIME"></variables>
+		<variables name="F_SORT" typeName="F_TRIG"></variables>
+		<variables name="R_CARGAR" typeName="R_TRIG"></variables>
+		<variables name="R_BORRAR" typeName="R_TRIG"></variables>
+		<variables name="R_REARME_FIN" typeName="R_TRIG"></variables>
+		<variables name="R_VTAPA" typeName="R_TRIG"></variables>
+		<variables name="R_VBASE" typeName="R_TRIG"></variables>
+		<variables name="R_EMIT" typeName="R_TRIG"></variables>
+		<variables name="R_SORT" typeName="R_TRIG"></variables>
+		<variables name="R_DESC12" typeName="R_TRIG"></variables>
+		<variables name="R_DESC34" typeName="R_TRIG"></variables>
+		<variables name="R_CPV" typeName="R_TRIG"></variables>
+		<variables name="R_CPA" typeName="R_TRIG"></variables>
+		<variables name="R_CEM" typeName="R_TRIG"></variables>
+		<variables name="R_CE1" typeName="R_TRIG"></variables>
+		<variables name="R_CE2" typeName="R_TRIG"></variables>
+		<variables name="R_AV_INI" typeName="R_TRIG"></variables>
+		<variables name="R_AV_REA" typeName="R_TRIG"></variables>
+		<variables name="R_AV_FIN" typeName="R_TRIG"></variables>
+		<variables name="TON_SOLA" typeName="TON"></variables>
+		<variables name="TON_PP" typeName="TON"></variables>
+		<variables name="TON_QUIETO" typeName="TON"></variables>
+		<variables name="TON_QUIETO_L" typeName="TON"></variables>
+		<variables name="TON_EMIT" typeName="TON"></variables>
+		<variables name="TON_ALI" typeName="TON"></variables>
+		<variables name="TON_SORT" typeName="TON"></variables>
+		<variables name="TON_DSP" typeName="TON"></variables>
+		<variables name="TON_ESTANCADO" typeName="TON"></variables>
+		<variables name="TON_VERIF" typeName="TON"></variables>
+		<variables name="TON_AVISO" typeName="TON"></variables>
+		<variables name="TON_ESTIBA1" typeName="TON"></variables>
+		<variables name="TON_ESTIBA2" typeName="TON"></variables>
+		<variables name="TON_ESTIBA3" typeName="TON"></variables>
+		<variables name="TON_ESTIBA4" typeName="TON"></variables>
+		<variables name="TON_SIN_EST1" typeName="TON"></variables>
+		<variables name="TON_SIN_EST2" typeName="TON"></variables>
+		<variables name="TON_SIN_EST3" typeName="TON"></variables>
+		<variables name="TON_SIN_EST4" typeName="TON"></variables>
+		<variables name="TON_EST1" typeName="TON"></variables>
+		<variables name="TON_EST2" typeName="TON"></variables>
+		<variables name="TON_EST3" typeName="TON"></variables>
+		<variables name="TON_EST4" typeName="TON"></variables>
+		<variables name="MC1" typeName="DFB_CENTRO"><comment>Centro 1: tapas</comment></variables>
+		<variables name="MC2" typeName="DFB_CENTRO"><comment>Centro 2: bases</comment></variables>
+		<variables name="EST_TAPA" typeName="DFB_CLAMP"><comment>Punto de ensamble de la tapa</comment></variables>
+		<variables name="EST_BASE" typeName="DFB_CLAMP"><comment>Punto de ensamble de la base</comment></variables>
+		<variables name="COMB_ACTUAL" typeName="INT"><comment>Combinacion de la caja que se esta ensamblando</comment></variables>
+	</dataBlock>
+	<Motion></Motion>
+	<logicConf>
+		<resource resName="Micro Basic" resIdent="BMX P34 2020 02.70">
+			<taskDesc task="MAST" taskType="cyclic" valueType="0" maxExecTime="250">
+				<sectionDesc name="MODOS"></sectionDesc>
+				<sectionDesc name="PEDIDOS"></sectionDesc>
+				<sectionDesc name="CONDICIONES"></sectionDesc>
+				<sectionDesc name="REARME"></sectionDesc>
+				<sectionDesc name="ALIMENTACION"></sectionDesc>
+				<sectionDesc name="SENALES"></sectionDesc>
+				<sectionDesc name="MECANIZADO"></sectionDesc>
+				<sectionDesc name="ENSAMBLE"></sectionDesc>
+				<sectionDesc name="DESPACHO"></sectionDesc>
+				<sectionDesc name="SALIDAS"></sectionDesc>
+			</taskDesc>
+			<FMDesc name="Proyecto funcional" FMId="ROOT"></FMDesc>
+		</resource>
+	</logicConf>
+	<program>
+		<identProgram name="MODOS" type="section" task="MAST"></identProgram>
+		<LDSource nbColumns="11">
+			<networkLD>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="%S13"></contact><shortCircuit><VLink></VLink><HLink nbCells="7"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_EMERG"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_LISTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_AUTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_ENT_SORTER"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_ENT_SORTER"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_ENT_MC1"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_ENT_MC1"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_ENT_MC2"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_ENT_MC2"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_SAL_MC1"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_SAL_MC1"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_SAL_MC2"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_SAL_MC2"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_DESC12"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_DESC12"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="SR_DESC34"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="S_DESC34"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="closedContact" contactVariableName="E_PARO_EMERG"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="EMERG_ACT"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="HMI_EMERG"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="closedContact" contactVariableName="PB_PARADA"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="CMD_PARADA"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="HMI_PARADA"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="openContact" contactVariableName="PB_INICIO"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="CMD_INICIO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="HMI_INICIO"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="openContact" contactVariableName="PB_REARME"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="CMD_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="HMI_REARME"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="openContact" contactVariableName="MC1_FALLA"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="FALLA_MAQUINA"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="openContact" contactVariableName="MC2_FALLA"></contact></shortCircuit><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="UNION_FALLIDA"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REPOSO"></contact><contact typeContact="PContact" contactVariableName="CMD_REARME"></contact><contact typeContact="closedContact" contactVariableName="EMERG_ACT"></contact><shortCircuit><VLink></VLink><HLink nbCells="5"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REARME"></contact><contact typeContact="openContact" contactVariableName="REARME_FIN"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_LISTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REARME"></contact><contact typeContact="openContact" contactVariableName="REARME_FALLA"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REARME"></contact><contact typeContact="openContact" contactVariableName="CMD_PARADA"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_LISTO"></contact><contact typeContact="PContact" contactVariableName="CMD_INICIO"></contact><contact typeContact="openContact" contactVariableName="PEDIDO_VALIDO"></contact><contact typeContact="closedContact" contactVariableName="PEDIDO_COMPLETO"></contact><shortCircuit><VLink></VLink><HLink nbCells="4"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_AUTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_LISTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_LISTO"></contact><contact typeContact="openContact" contactVariableName="CMD_PARADA"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_LISTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_AUTO"></contact><contact typeContact="openContact" contactVariableName="CMD_PARADA"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_AUTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_AUTO"></contact><contact typeContact="openContact" contactVariableName="FALLA_MAQUINA"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_AUTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_AUTO"></contact><contact typeContact="openContact" contactVariableName="PEDIDO_COMPLETO"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_LISTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_AUTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_EMERG"></contact><contact typeContact="closedContact" contactVariableName="EMERG_ACT"></contact><shortCircuit><VLink></VLink><HLink nbCells="6"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_EMERG"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="EMERG_ACT"></contact><shortCircuit><VLink></VLink><HLink nbCells="7"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_EMERG"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_LISTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="ST_AUTO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="closedContact" contactVariableName="ST_EMERG"></contact><contact typeContact="closedContact" contactVariableName="ST_REPOSO"></contact><contact typeContact="closedContact" contactVariableName="ST_REARME"></contact><contact typeContact="closedContact" contactVariableName="ST_LISTO"></contact><contact typeContact="closedContact" contactVariableName="ST_AUTO"></contact><HLink nbCells="3"></HLink><HLink nbCells="1"></HLink><coil typeCoil="setCoil" coilVariableName="ST_REPOSO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="openContact" contactVariableName="ST_AUTO"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="MARCHA"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REARME"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="openContact" contactVariableName="ST_EMERG"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="RESET_GRAFCET"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REPOSO"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><shortCircuit><VLink></VLink><contact typeContact="PContact" contactVariableName="HMI_RECONOCER"></contact></shortCircuit><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="ACK_ALARMAS"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="PContact" contactVariableName="CMD_REARME"></contact><emptyCell nbCells="10"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ACK_ALARMAS"></contact><shortCircuit><VLink></VLink><HLink nbCells="7"></HLink></shortCircuit><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_MC1_ERROR"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_MC2_ERROR"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_PIEZA_PERDIDA"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_ESTANCADO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_NO_CLASIF"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_LIMPIEZA"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_VISION"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_PP"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="7"></emptyCell><VLink></VLink><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_ESTACION"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyCell nbCells="8"></emptyCell><HLink nbCells="1"></HLink><coil typeCoil="resetCoil" coilVariableName="AL_PEDIDO_INV"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_AUTO"></contact><HLink nbCells="7"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="L_INICIO"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REPOSO"></contact><shortCircuit><VLink></VLink><HLink nbCells="1"></HLink></shortCircuit><HLink nbCells="6"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="L_PARADA"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_EMERG"></contact><contact typeContact="openContact" contactVariableName="%S6"></contact><emptyCell nbCells="9"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REARME"></contact><shortCircuit><VLink></VLink><HLink nbCells="1"></HLink></shortCircuit><HLink nbCells="6"></HLink><HLink nbCells="1"></HLink><coil typeCoil="coil" coilVariableName="L_REARME"></coil><HLink nbCells="1"></HLink></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REPOSO"></contact><contact typeContact="openContact" contactVariableName="%S6"></contact><emptyCell nbCells="9"></emptyCell></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_EMERG"></contact><HLink nbCells="6"></HLink><operateBlock width="4"><statement>ESTADO := 1;</statement></operateBlock></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REPOSO"></contact><HLink nbCells="6"></HLink><operateBlock width="4"><statement>ESTADO := 2;</statement></operateBlock></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_REARME"></contact><HLink nbCells="6"></HLink><operateBlock width="4"><statement>ESTADO := 3;</statement></operateBlock></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_LISTO"></contact><HLink nbCells="6"></HLink><operateBlock width="4"><statement>ESTADO := 4;</statement></operateBlock></typeLine>
+				<typeLine><emptyLine nbRows="1"></emptyLine></typeLine>
+				<typeLine><contact typeContact="openContact" contactVariableName="ST_AUTO"></contact><HLink nbCells="6"></HLink><operateBlock width="4"><statement>ESTADO := 5;</statement></operateBlock></typeLine>
+				<typeLine><emptyLine nbRows="2"></emptyLine></typeLine>
+				<textBox width="7" height="1">Primer ciclo del PLC: solo queda activo REPOSO<objPosition posX="1" posY="0"></objPosition></textBox>
+				<textBox width="7" height="1">Barreras retrorreflectivas: 1 = haz libre, se invierte<objPosition posX="1" posY="6"></objPosition></textBox>
+				<textBox width="7" height="1">Emergencia: hongo (NC) o HMI<objPosition posX="1" posY="20"></objPosition></textBox>
+				<textBox width="7" height="1">Parada: pulsador (NC) o HMI<objPosition posX="1" posY="23"></objPosition></textBox>
+				<textBox width="7" height="1">Inicio: pulsador o HMI<objPosition posX="1" posY="26"></objPosition></textBox>
+				<textBox width="7" height="1">Rearme: pulsador o HMI<objPosition posX="1" posY="29"></objPosition></textBox>
+				<textBox width="7" height="1">Falla de maquina: un centro con error o union tapa+base fallida (parar y avisar)<objPosition posX="1" posY="32"></objPosition></textBox>
+				<textBox width="7" height="1">REPOSO -&gt; REARME con el boton Rearme<objPosition posX="1" posY="36"></objPosition></textBox>
+				<textBox width="7" height="1">REARME -&gt; LISTO cuando la limpieza termina<objPosition posX="1" posY="39"></objPosition></textBox>
+				<textBox width="7" height="1">REARME -&gt; REPOSO si la limpieza falla<objPosition posX="1" posY="42"></objPosition></textBox>
+				<textBox width="7" height="1">REARME -&gt; REPOSO con Parada<objPosition posX="1" posY="45"></objPosition></textBox>
+				<textBox width="7" height="1">LISTO -&gt; AUTOMATICO con Inicio y pedido valido<objPosition posX="1" posY="48"></objPosition></textBox>
+				<textBox width="7" height="1">LISTO -&gt; REPOSO con Parada<objPosition posX="1" posY="51"></objPosition></textBox>
+				<textBox width="7" height="1">AUTOMATICO -&gt; REPOSO con Parada<objPosition posX="1" posY="54"></objPosition></textBox>
+				<textBox width="7" height="1">AUTOMATICO -&gt; REPOSO por falla de maquina<objPosition posX="1" posY="57"></objPosition></textBox>
+				<textBox width="7" height="1">AUTOMATICO -&gt; LISTO: pedido completo<objPosition posX="1" posY="60"></objPosition></textBox>
+				<textBox width="7" height="1">EMERGENCIA -&gt; REPOSO al liberar el hongo<objPosition posX="1" posY="63"></objPosition></textBox>
+				<textBox width="7" height="1">EMERGENCIA desde cualquier estado (va de ultima: siempre gana)<objPosition posX="1" posY="66"></objPosition></textBox>
+				<textBox width="7" height="1">Vigilancia: si no hay estado activo, REPOSO<objPosition posX="1" posY="72"></objPosition></textBox>
+				<textBox width="7" height="1">La planta se mueve en AUTOMATICO o REARME<objPosition posX="1" posY="74"></objPosition></textBox>
+				<textBox width="7" height="1">En EMERGENCIA o REPOSO los Grafcet vuelven a su paso inicial (INITCHART)<objPosition posX="1" posY="77"></objPosition></textBox>
+				<textBox width="7" height="1">Reconocer alarmas<objPosition posX="1" posY="80"></objPosition></textBox>
+				<textBox width="7" height="1">Borrar alarmas reconocidas<objPosition posX="1" posY="83"></objPosition></textBox>
+				<textBox width="7" height="1">Luz Inicio: automatico<objPosition posX="1" posY="94"></objPosition></textBox>
+				<textBox width="7" height="1">Luz Parada: fija en reposo, intermitente en emergencia<objPosition posX="1" posY="96"></objPosition></textBox>
+				<textBox width="7" height="1">Luz Rearme: fija limpiando, intermitente si hace falta rearmar<objPosition posX="1" posY="99"></objPosition></textBox>
+			</networkLD>
+		</LDSource>
+	</program>
+	<program>
+		<identProgram name="PEDIDOS" type="section" task="MAST"></identProgram>
+		<STSource>(* ================================================================
+   PEDIDOS (ST): pedido del operador, validacion y base de datos
+   Combinaciones (base primero): 1 = Verde-Verde  2 = Azul-Azul
+                                 3 = Azul-Verde   4 = Verde-Azul
+   Colores: 1 = verde, 2 = azul
+   ================================================================ *)
+
+(* ---- primer ciclo tras arrancar el PLC: todo en cero ---- *)
+IF %S13 THEN
+    PEDIDO_ACTIVO := FALSE;
+    FOR I := 1 TO 4 DO
+        CANAS[I] := 0; CXC[I] := 1; REQ_C[I] := 0; LANZ[I] := 0; DESP[I] := 0;
+        CANH[I] := 0; ENCAN[I] := 0; EST_EST[I] := 0; DESCARTE[I] := FALSE;
+    END_FOR;
+    ENSAMBLADAS := 0;
+    FAB_TV := 0; FAB_TA := 0; FAB_BV := 0; FAB_BA := 0;
+    FD_N := 0; FD_IN := 0; FD_OUT := 0;
+    DSP_PASO := 0; ALI_PASO := 0; SORT_PASO := 0; EST_DESC := 0;
+    UNION_FALLIDA := FALSE; AVISO_CODIGO := 0;
+END_IF;
+
+(* color de base y de tapa de cada combinacion *)
+BASE_DE[1] := 1;  TAPA_DE[1] := 1;
+BASE_DE[2] := 2;  TAPA_DE[2] := 2;
+BASE_DE[3] := 2;  TAPA_DE[3] := 1;
+BASE_DE[4] := 1;  TAPA_DE[4] := 2;
+
+(* pedido escrito por la HMI *)
+PED_CAN[1] := HMI_CAN_VV;  PED_CXC[1] := HMI_CXC_VV;
+PED_CAN[2] := HMI_CAN_AA;  PED_CXC[2] := HMI_CXC_AA;
+PED_CAN[3] := HMI_CAN_AV;  PED_CXC[3] := HMI_CXC_AV;
+PED_CAN[4] := HMI_CAN_VA;  PED_CXC[4] := HMI_CXC_VA;
+
+R_CARGAR(CLK := HMI_CARGAR);
+R_BORRAR(CLK := HMI_BORRAR);
+R_REARME_FIN(CLK := REARME_FIN);
+
+(* ---- cargar pedido (solo en Reposo o Listo) ---- *)
+IF R_CARGAR.Q AND (ST_REPOSO OR ST_LISTO) THEN
+    PED_OK := TRUE;
+    TOTAL_TMP := 0;
+    FOR I := 1 TO 4 DO
+        IF PED_CAN[I] &lt; 0 OR PED_CAN[I] &gt; 20 THEN
+            PED_OK := FALSE;
+        END_IF;
+        IF PED_CAN[I] &gt; 0 AND (PED_CXC[I] &lt; 1 OR PED_CXC[I] &gt; 4) THEN
+            PED_OK := FALSE;
+        END_IF;
+        TOTAL_TMP := TOTAL_TMP + PED_CAN[I];
+    END_FOR;
+    IF TOTAL_TMP &lt; 1 THEN
+        PED_OK := FALSE;
+    END_IF;
+
+    IF PED_OK THEN
+        FOR I := 1 TO 4 DO
+            CANAS[I] := PED_CAN[I];
+            IF PED_CAN[I] &gt; 0 THEN
+                CXC[I] := PED_CXC[I];
+            ELSE
+                CXC[I] := 1;
+            END_IF;
+            REQ_C[I] := CANAS[I] * CXC[I];
+            LANZ[I] := 0;
+            DESP[I] := 0;
+            CANH[I] := 0;
+            ENCAN[I] := 0;
+        END_FOR;
+        ENSAMBLADAS := 0;
+        FAB_TV := 0; FAB_TA := 0; FAB_BV := 0; FAB_BA := 0;
+        PEDIDO_ACTIVO := TRUE;
+        AL_PEDIDO_INV := FALSE;
+    ELSE
+        AL_PEDIDO_INV := TRUE;
+    END_IF;
+END_IF;
+
+(* ---- borrar pedido ---- *)
+IF R_BORRAR.Q AND (ST_REPOSO OR ST_LISTO) THEN
+    PEDIDO_ACTIVO := FALSE;
+    FOR I := 1 TO 4 DO
+        CANAS[I] := 0; CXC[I] := 1; REQ_C[I] := 0;
+        LANZ[I] := 0; DESP[I] := 0; CANH[I] := 0; ENCAN[I] := 0;
+    END_FOR;
+    ENSAMBLADAS := 0;
+END_IF;
+
+(* ---- despues de la limpieza: lo que no quedo en canastas despachadas
+        se vuelve a fabricar (las canastas completas se conservan) ---- *)
+IF R_REARME_FIN.Q THEN
+    ENSAMBLADAS := 0;
+    FOR I := 1 TO 4 DO
+        LANZ[I] := CANH[I] * CXC[I];
+        DESP[I] := LANZ[I];
+        ENCAN[I] := 0;
+        ENSAMBLADAS := ENSAMBLADAS + LANZ[I];
+    END_FOR;
+    (* piezas fabricadas = las que quedaron en canastas despachadas. Las que la limpieza mando al
+       descarte se vuelven a fabricar; si siguieran contadas, "en proceso" (LANZ - FAB) daba 0
+       en la HMI mientras se rehacian y "fabricadas" superaba a "pedidas". *)
+    FAB_TV := LANZ[1] + LANZ[3];
+    FAB_TA := LANZ[2] + LANZ[4];
+    FAB_BV := LANZ[1] + LANZ[4];
+    FAB_BA := LANZ[2] + LANZ[3];
+END_IF;
+
+(* ---- estado del pedido ---- *)
+PEDIDO_VALIDO := PEDIDO_ACTIVO;
+COMPLETO_TMP := PEDIDO_ACTIVO;
+FOR I := 1 TO 4 DO
+    IF CANH[I] &lt; CANAS[I] THEN
+        COMPLETO_TMP := FALSE;
+    END_IF;
+END_FOR;
+PEDIDO_COMPLETO := COMPLETO_TMP;
+
+(* ---- avisos al operador (HMI: AVISO_CODIGO %MW178, AVISO_ACTIVO %M235) ----
+   Explican por que un boton no hizo nada. Esta seccion corre despues de MODOS (LD): si el
+   boton fue aceptado, el estado ya cambio en este mismo ciclo; si no cambio, fue rechazado.
+   Codigos: 1 falta Rearme | 2 cargue un pedido valido | 3 pedido ya completo | 4 emergencia activa
+            5 no hace falta Rearme | 6 union fallida (hasta el Rearme) | 7 limpieza en curso
+            8 pedido completado | 9 pedido solo en Reposo o Listo | 10 pedido invalido | 11 pedido cargado
+   Cada aviso dura 6 s (o hasta que llega otro); el 6 se mantiene hasta el Rearme. *)
+R_AV_INI(CLK := CMD_INICIO);
+R_AV_REA(CLK := CMD_REARME);
+R_AV_FIN(CLK := PEDIDO_COMPLETO);
+AV_NUEVO := 0;
+IF R_AV_INI.Q AND NOT ST_AUTO THEN                  (* Inicio rechazado *)
+    IF ST_EMERG OR EMERG_ACT THEN
+        AV_NUEVO := 4;
+    ELSIF ST_REPOSO THEN
+        AV_NUEVO := 1;
+    ELSIF ST_REARME THEN
+        AV_NUEVO := 7;
+    ELSIF PEDIDO_COMPLETO THEN
+        AV_NUEVO := 3;
+    ELSE
+        AV_NUEVO := 2;                                  (* LISTO sin pedido valido *)
+    END_IF;
+END_IF;
+IF R_AV_REA.Q AND NOT ST_REARME THEN                (* Rearme rechazado *)
+    IF ST_EMERG OR EMERG_ACT THEN
+        AV_NUEVO := 4;
+    ELSE
+        AV_NUEVO := 5;                                  (* ya esta en LISTO o AUTOMATICO *)
+    END_IF;
+END_IF;
+IF R_CARGAR.Q OR R_BORRAR.Q THEN
+    IF NOT (ST_REPOSO OR ST_LISTO) THEN
+        AV_NUEVO := 9;
+    ELSIF R_CARGAR.Q AND PED_OK THEN
+        AV_NUEVO := 11;
+    ELSIF R_CARGAR.Q THEN
+        AV_NUEVO := 10;
+    END_IF;
+END_IF;
+IF R_AV_FIN.Q THEN
+    AV_NUEVO := 8;
+END_IF;
+IF AV_NUEVO &gt; 0 THEN
+    AVISO_CODIGO := AV_NUEVO;
+END_IF;
+TON_AVISO(IN := AVISO_CODIGO &gt; 0 AND AV_NUEVO = 0, PT := T#6S);
+IF TON_AVISO.Q THEN
+    AVISO_CODIGO := 0;
+END_IF;
+IF UNION_FALLIDA THEN
+    AVISO_CODIGO := 6;
+END_IF;
+AVISO_ACTIVO := AVISO_CODIGO &gt; 0;
+
+(* ---- piezas fabricadas: se cuentan cuando el P&amp;P suelta la caja ensamblada en la salida,
+     segun la combinacion que vieron las camaras al empezar. Contarlas cuando la camara las ve
+     llegar contaba dos veces una base que se quedaba en su punto (union fallida). ---- *)
+IF A_ENSAMBLADA AND ST_AUTO AND COMB_ACTUAL &gt;= 1 AND COMB_ACTUAL &lt;= 4 THEN
+    IF TAPA_DE[COMB_ACTUAL] = 1 THEN FAB_TV := FAB_TV + 1; ELSE FAB_TA := FAB_TA + 1; END_IF;
+    IF BASE_DE[COMB_ACTUAL] = 1 THEN FAB_BV := FAB_BV + 1; ELSE FAB_BA := FAB_BA + 1; END_IF;
+END_IF;
+
+(* ---- base de datos para la HMI ---- *)
+(* por combinacion *)
+HMI_REQ_VV := REQ_C[1];  HMI_REQ_AA := REQ_C[2];  HMI_REQ_AV := REQ_C[3];  HMI_REQ_VA := REQ_C[4];
+HMI_DESP_VV := DESP[1];  HMI_DESP_AA := DESP[2];  HMI_DESP_AV := DESP[3];  HMI_DESP_VA := DESP[4];
+HMI_FALTA_VV := REQ_C[1] - DESP[1];  HMI_FALTA_AA := REQ_C[2] - DESP[2];
+HMI_FALTA_AV := REQ_C[3] - DESP[3];  HMI_FALTA_VA := REQ_C[4] - DESP[4];
+HMI_CANH_VV := CANH[1];  HMI_CANH_AA := CANH[2];  HMI_CANH_AV := CANH[3];  HMI_CANH_VA := CANH[4];
+HMI_ENCAN_VV := ENCAN[1]; HMI_ENCAN_AA := ENCAN[2]; HMI_ENCAN_AV := ENCAN[3]; HMI_ENCAN_VA := ENCAN[4];
+
+(* por pieza: tapa verde, tapa azul, base verde, base azul *)
+PZ_PED_TV := REQ_C[1] + REQ_C[3];
+PZ_PED_TA := REQ_C[2] + REQ_C[4];
+PZ_PED_BV := REQ_C[1] + REQ_C[4];
+PZ_PED_BA := REQ_C[2] + REQ_C[3];
+PZ_FAB_TV := FAB_TV;  PZ_FAB_TA := FAB_TA;  PZ_FAB_BV := FAB_BV;  PZ_FAB_BA := FAB_BA;
+PZ_PROC_TV := MAX(0, LANZ[1] + LANZ[3] - FAB_TV);
+PZ_PROC_TA := MAX(0, LANZ[2] + LANZ[4] - FAB_TA);
+PZ_PROC_BV := MAX(0, LANZ[1] + LANZ[4] - FAB_BV);
+PZ_PROC_BA := MAX(0, LANZ[2] + LANZ[3] - FAB_BA);
+PZ_FALTA_TV := MAX(0, PZ_PED_TV - FAB_TV);
+PZ_FALTA_TA := MAX(0, PZ_PED_TA - FAB_TA);
+PZ_FALTA_BV := MAX(0, PZ_PED_BV - FAB_BV);
+PZ_FALTA_BA := MAX(0, PZ_PED_BA - FAB_BA);
+
+(* totales *)
+CANASTAS_TOTAL := CANAS[1] + CANAS[2] + CANAS[3] + CANAS[4];
+CANASTAS_HECHAS := CANH[1] + CANH[2] + CANH[3] + CANH[4];
+CAJAS_TOTAL := REQ_C[1] + REQ_C[2] + REQ_C[3] + REQ_C[4];
+CAJAS_HECHAS := DESP[1] + DESP[2] + DESP[3] + DESP[4];
+IF CAJAS_TOTAL &gt; 0 THEN
+    AVANCE_PCT := (100 * CAJAS_HECHAS) / CAJAS_TOTAL;
+ELSE
+    AVANCE_PCT := 0;
+END_IF;
+
+(* displays de Factory IO *)
+DSP_TAPAS := FAB_TV + FAB_TA;
+DSP_BASES := FAB_BV + FAB_BA;
+DSP_CAJAS := ENSAMBLADAS;
+DSP_CANASTAS := CANASTAS_HECHAS;
+
+
+</STSource>
+	</program>
+	<program>
+		<identProgram name="CONDICIONES" type="section" task="MAST"></identProgram>
+		<STSource>(* ================================================================
+   CONDICIONES (ST): consignas del Pick &amp; Place y condiciones de
+   transicion de los Grafcet REARME y ENSAMBLE.
+   Las posiciones van en V x 100 (8.0 V = 800).
+   ================================================================ *)
+
+(* ---- posiciones del Pick &amp; Place (valores del grupo) ---- *)
+IF PP_Z_TRANS = 0 THEN
+    PP_Z_TRANS := 200;                                         (* Z de transito: 2.0 *)
+    PP_TAPA_X := 800;  PP_TAPA_Y := 140;  PP_TAPA_Z := 800;    (* tomar tapa  8.0 / 1.4 / 8.0 *)
+    PP_BASE_X := 270;  PP_BASE_Y := 140;  PP_BASE_Z := 800;    (* sobre base  2.7 / 1.4 / 8.0 *)
+    PP_SAL_X := 500;   PP_SAL_Y := 1000;  PP_SAL_Z := 700;     (* salida      5.0 / 10 / 7.0 *)
+    PP_BASE_SOLA_Z := 880;                                      (* tomar base sola (limpieza) *)
+    PP_TOL := 15;
+END_IF;
+
+(* ---- consigna XY (se conserva si ningun paso la pide) ---- *)
+IF A_XY_TAPA THEN
+    PP_X_OBJ := PP_TAPA_X;  PP_Y_OBJ := PP_TAPA_Y;
+ELSIF A_XY_BASE THEN
+    PP_X_OBJ := PP_BASE_X;  PP_Y_OBJ := PP_BASE_Y;
+ELSIF A_XY_SAL THEN
+    PP_X_OBJ := PP_SAL_X;   PP_Y_OBJ := PP_SAL_Y;
+ELSIF A_XY_CTRL THEN        (* punto de control de la union (5 / 2.5): a Y = 1.4 el cabezal aun tapa la camara de la base *)
+    PP_X_OBJ := PP_SAL_X;   PP_Y_OBJ := 250;
+ELSIF A_XY_SOLA THEN
+    IF SOLA_ES_TAPA THEN
+        PP_X_OBJ := PP_TAPA_X;  PP_Y_OBJ := PP_TAPA_Y;
+    ELSE
+        PP_X_OBJ := PP_BASE_X;  PP_Y_OBJ := PP_BASE_Y;
+    END_IF;
+END_IF;
+
+(* ---- consigna Z: por defecto la de transito ---- *)
+IF A_Z_TAPA THEN
+    PP_Z_OBJ := PP_TAPA_Z;
+ELSIF A_Z_BASE THEN
+    PP_Z_OBJ := PP_BASE_Z;
+ELSIF A_Z_SAL THEN
+    PP_Z_OBJ := PP_SAL_Z;
+ELSIF A_Z_CARGA THEN
+    IF PURGA THEN
+        PP_Z_OBJ := 0;                                          (* limpieza: siempre al tope para desplazarse *)
+    ELSE
+        PP_Z_OBJ := PP_Z_CARGA;
+    END_IF;
+ELSIF A_HOME_PP THEN
+    PP_Z_OBJ := 0;                                              (* rearme: tope arriba antes de moverse *)
+ELSIF A_Z_SOLA THEN
+    IF PP_Z_DET &gt; 0 THEN
+        PP_Z_OBJ := PP_Z_DET;                                   (* se queda donde detecto la pieza *)
+    ELSIF SOLA_ES_TAPA THEN
+        PP_Z_OBJ := PP_TAPA_Z;
+    ELSE
+        PP_Z_OBJ := PP_BASE_SOLA_Z;
+    END_IF;
+ELSIF PURGA THEN
+    PP_Z_OBJ := 0;                                              (* limpieza: transito al tope *)
+ELSE
+    PP_Z_OBJ := PP_Z_TRANS;
+END_IF;
+
+(* seguridad: el brazo solo se desplaza en X/Y con Z arriba (transito).
+   En el rearme (A_HOME_PP) y en toda la limpieza (PURGA) se desplaza con Z al tope (Z = 0). Probado 26-11:
+   tras una emergencia con una pieza en la ventosa, y en la limpieza al ir de la salida al punto de la base
+   (recorrido en Y que cruza la cinta de bases, con piezas o materia prima esperando), a la altura de
+   transito el brazo chocaba con una pieza y quedaba trabado en X 2,7 / Y 3,45 (alarmas 8 y 6).
+   En produccion el brazo va de la tapa a la base por X (Y = 1,4) y no cruza esa cinta. *)
+IF A_HOME_PP OR PURGA THEN
+    PP_Z_ARRIBA := PP_Z_POS &lt;= 50;
+ELSE
+    PP_Z_ARRIBA := PP_Z_POS &lt;= PP_Z_TRANS + 50;
+END_IF;
+
+(* pasillo seguro: junto al punto de la base (X &lt; 4.0) el brazo NO se desplaza en Y, porque choca con la
+   camara/soporte del punto de la base en Y ~ 3,4 a cualquier altura (probado 26-11: trabado en X 2,7 /
+   Y 3,43 incluso con Z = 0). Los cambios de Y se hacen en X = 5.0: primero sale en X sin mover Y,
+   luego cambia Y y recien entonces entra en X. En produccion no cambia nada: de la tapa a la base el
+   brazo ya va solo por X (Y = 1.4). Afecta al rearme y a la limpieza (piezas sueltas en el punto de la base). *)
+X_DEST := PP_X_OBJ;
+Y_DEST := PP_Y_OBJ;
+IF ABS(PP_Y_POS - PP_Y_OBJ) &gt; 2 * PP_TOL AND (PP_X_OBJ &lt; 400 OR PP_X_POS &lt; 400) THEN
+    X_DEST := 500;
+    IF PP_X_POS &lt; 450 THEN
+        Y_DEST := PP_Y_POS;            (* todavia en la zona de la base: solo se mueve en X *)
+    END_IF;
+END_IF;
+IF PP_Z_ARRIBA THEN
+    PP_X_SEG := X_DEST;
+    PP_Y_SEG := Y_DEST;
+END_IF;
+
+PP_X_OK := ABS(PP_X_POS - PP_X_OBJ) &lt;= PP_TOL;
+PP_Y_OK := ABS(PP_Y_POS - PP_Y_OBJ) &lt;= PP_TOL;
+PP_Z_OK := ABS(PP_Z_POS - PP_Z_OBJ) &lt;= PP_TOL;
+
+(* el Pick &amp; Place trabaja: topes abajo y cintas de llegada quietas *)
+PP_EN_CICLO := NOT E_ESPERA.x OR A_HOME_PP;
+
+(* tramo final de cada salida: parado mientras su punto de ensamble tiene una pieza sujeta,
+   para que la siguiente espere atras separada y no se pegue a la que esta en el punto *)
+DET_SAL_T := PP_EN_CICLO OR POS_TAPA_SUJETAR;
+DET_SAL_B := PP_EN_CICLO OR POS_BASE_SUJETAR;
+
+(* ---- presencia en los puntos de ensamble ----
+   En produccion solo cuentan tapas y bases. En la limpieza cualquier pieza que vea la camara
+   (tambien materia prima que el Reset saco de un centro sin mecanizar) se sujeta y se descarta. *)
+PRES_TAPA := TAPA_EN_PUNTO OR (PURGA AND VIS_TAPA &gt; 0);
+PRES_BASE := BASE_EN_PUNTO OR (PURGA AND VIS_BASE &gt; 0);
+
+(* pieza sola: el cabezal baja hasta detectarla (la materia prima es mas alta que una tapa) *)
+IF NOT (E_BAJAR_SOLA.x OR E_TOMAR_SOLA.x) THEN
+    PP_Z_DET := 0;
+END_IF;
+IF E_BAJAR_SOLA.x AND PP_DETECTA AND PP_Z_DET = 0 THEN
+    PP_Z_DET := MAX(1, PP_Z_POS);
+END_IF;
+
+(* ---- transiciones del Grafcet ENSAMBLE ---- *)
+IF E_ESPERA.x THEN
+    SOLA_ES_TAPA := TAPA_LISTA;
+END_IF;
+T_ENSAMBLAR := (ST_AUTO OR PURGA) AND TAPA_LISTA AND BASE_LISTA AND TAPA_EN_PUNTO AND BASE_EN_PUNTO
+               AND NOT S_SAL_ENSAMBLE;
+
+(* combinacion de la caja: lo que ven las dos camaras al empezar el ensamble *)
+IF E_ESPERA.x AND T_ENSAMBLAR THEN
+    IF COLOR_BASE = 1 AND COLOR_TAPA = 1 THEN
+        COMB_ACTUAL := 1;
+    ELSIF COLOR_BASE = 2 AND COLOR_TAPA = 2 THEN
+        COMB_ACTUAL := 2;
+    ELSIF COLOR_BASE = 2 AND COLOR_TAPA = 1 THEN
+        COMB_ACTUAL := 3;
+    ELSE
+        COMB_ACTUAL := 4;
+    END_IF;
+END_IF;
+TON_SOLA(IN := PURGA AND (TAPA_LISTA OR BASE_LISTA) AND NOT T_ENSAMBLAR AND E_ESPERA.x, PT := T#8S);
+T_SOLA := TON_SOLA.Q;
+T_Z_OK := PP_Z_OK;
+T_TOPES_ABAJO := PP_Z_OK AND ((E_SUBIR1.x AND E_SUBIR1.t &gt;= T#1S) OR (E_SUBIR_S.x AND E_SUBIR_S.t &gt;= T#1S));
+T_XY_OK := PP_X_OK AND PP_Y_OK AND PP_Z_OK;
+T_BAJO_TAPA := PP_DETECTA OR PP_Z_OK OR E_BAJAR_TAPA.t &gt;= T#5S;
+T_TOMADO := E_TOMAR_TAPA.t &gt;= T#1S;
+T_BAJO_BASE := PP_Z_OK OR E_BAJAR_BASE.t &gt;= T#5S;
+T_UNIDO := E_UNIR.t &gt;= T#2500MS;   (* base suelta: se acomoda bajo la tapa (sujeta, la tapa no encaja) *)
+
+(* ---- comprobacion de la union: "PARAR Y AVISAR" ----
+   En el punto de control (5 / 2.5) el cabezal ya no tapa la camara del punto de la base. Si la
+   camara aun ve algo ahi, la tapa no encajo y el P&amp;P subio con la tapa sola. La cinta B de bases
+   esta quieta durante todo el ciclo (DET_SAL_B): lo que se ve no puede ser la base siguiente.
+   Medido en las pruebas: en flujo continuo falla ~1 de cada 6-8 uniones y la ventosa de Factory IO
+   NO vuelve a levantar una tapa ya asentada, asi que reintentar no sirve (se probaron 3 variantes).
+   Por eso, en AUTOMATICO:
+     - el P&amp;P devuelve la tapa sobre su base, la suelta y sube (todo lo fallido queda en un solo punto);
+     - la celda se detiene (UNION_FALLIDA -&gt; MODOS pasa a REPOSO) con alarma 8 y aviso 6 en la HMI;
+     - NO se manda nada a la salida: no queda una caja "fantasma" en la cola del despacho;
+     - el operador retira la caja del punto de la base y presiona Rearme: la limpieza deja la planta
+       vacia y la base de datos vuelve a fabricar lo que no llego a una canasta despachada.
+   Durante la limpieza (PURGA) todo va al descarte, asi que la caja sigue a la salida. *)
+(* la camara puede leer 0 un instante: se mira 1,5 s en el punto de control y basta con verla una vez *)
+TON_VERIF(IN := E_CONTROL.x AND PP_X_OK AND PP_Y_OK AND PP_Z_OK, PT := T#1500MS);
+IF NOT E_CONTROL.x THEN
+    BASE_VISTA := FALSE;
+ELSIF PP_X_OK AND PP_Y_OK AND VIS_BASE &gt; 0 THEN
+    BASE_VISTA := TRUE;
+END_IF;
+BASE_QUEDO := TON_VERIF.Q AND BASE_VISTA;
+T_UNION_FALLA := BASE_QUEDO AND NOT PURGA;
+T_A_SALIDA := TON_VERIF.Q AND NOT T_UNION_FALLA;
+T_F_BAJO := PP_Z_OK OR E_F_BAJAR.t &gt;= T#5S;        (* la tapa toca la base antes de llegar a Z *)
+T_F_SUELTO := E_F_SOLTAR.t &gt;= T#1500MS;
+IF E_F_AVISO.x THEN
+    UNION_FALLIDA := TRUE;
+    AL_PP := TRUE;
+END_IF;
+IF ST_REARME THEN
+    UNION_FALLIDA := FALSE;         (* el operador ya retiro la caja y pidio Rearme *)
+END_IF;
+T_F_FIN := NOT ST_AUTO;             (* la celda ya se detuvo; el Grafcet vuelve a E_ESPERA *)
+
+T_BAJO_SAL := PP_Z_OK OR E_BAJAR_SALIDA.t &gt;= T#5S;
+T_SUELTO := E_SOLTAR.t &gt;= T#1S;
+T_BAJO_SOLA := PP_DETECTA OR PP_Z_OK OR E_BAJAR_SOLA.t &gt;= T#5S;
+T_TOMADA_SOLA := E_TOMAR_SOLA.t &gt;= T#1S;
+T_BAJO_SAL_S := PP_Z_OK OR E_BAJAR_SAL_S.t &gt;= T#5S;
+T_SUELTA_SOLA := E_SOLTAR_S.t &gt;= T#1S;
+
+(* vigilancia: el Pick &amp; Place no llega a su consigna *)
+TON_PP(IN := NOT E_ESPERA.x AND NOT (PP_X_OK AND PP_Y_OK AND PP_Z_OK), PT := T#12S);
+IF TON_PP.Q THEN
+    AL_PP := TRUE;
+END_IF;
+
+(* ---- transiciones del Grafcet REARME ---- *)
+T_R_INICIO := ST_REARME;
+T_R_SALIR := NOT ST_REARME;
+(* los centros terminan la pieza que tenian (hasta 50 s) o se resetean *)
+T_HOME_MC := (NOT MC1_OCUPADO AND NOT MC2_OCUPADO AND R_HOME_MC.t &gt;= T#2S) OR R_HOME_MC.t &gt;= T#65S;
+T_HOME_PP := (PP_X_OK AND PP_Y_OK AND PP_Z_OK AND R_HOME_PP.t &gt;= T#2S) OR R_HOME_PP.t &gt;= T#15S;
+T_HOME_CLA := R_HOME_CLA.t &gt;= T#2S;
+
+(* linea vacia: ningun sensor ve piezas durante un tiempo.
+   MOVIMIENTO excluye las piezas que esperan pareja en los puntos de ensamble:
+   una pieza sola esperando no debe impedir que el vigilante relance lo que falta *)
+MOVIMIENTO := S_EMITIDO OR S_ENT_SORTER OR S_ENT_MC1 OR S_ENT_MC2 OR MC1_OCUPADO OR MC2_OCUPADO
+              OR S_SAL_MC1 OR S_SAL_MC2 OR S_SAL_ENSAMBLE OR S_CUCHILLA OR S_DESC12 OR S_DESC34 OR PP_DETECTA;
+ACTIVIDAD := MOVIMIENTO OR TAPA_EN_PUNTO OR BASE_EN_PUNTO OR VIS_TAPA &gt; 0 OR VIS_BASE &gt; 0;
+TON_QUIETO(IN := PURGA AND NOT ACTIVIDAD AND E_ESPERA.x AND DSP_PASO = 0, PT := T#10S);
+TON_QUIETO_L(IN := PURGA AND NOT ACTIVIDAD AND E_ESPERA.x AND DSP_PASO = 0, PT := T#40S);
+LINEA_VACIA := (TON_QUIETO.Q AND FD_N = 0) OR TON_QUIETO_L.Q;
+T_LINEA_VACIA := LINEA_VACIA;
+T_LIMPIEZA_FALLA := R_PURGA.t &gt;= T#300S;
+T_EVACUADO := NOT (S_ESTIBA1 OR S_ESTIBA2 OR S_ESTIBA3 OR S_ESTIBA4)
+              AND EST_EST[1] = 0 AND EST_EST[2] = 0 AND EST_EST[3] = 0 AND EST_EST[4] = 0
+              AND R_EVACUAR.t &gt;= T#2S;
+
+
+
+
+
+
+
+
+
+</STSource>
+	</program>
+	<SFCProgram areaNum="0" operatorCtrl="0">
+		<identProgram name="REARME" type="section" task="MAST"></identProgram>
+		<chartSource name="Chart">
+			<networkSFC>
+				<step stepType="initialStep" stepName="R_ESPERA"><objPosition posX="0" posY="0"></objPosition><literals max="" min="" delay=""></literals><comment>Espera la orden de Rearme</comment></step>
+				<transition><objPosition posX="0" posY="1"></objPosition><transitionCondition invertLogic="false"><variableName>T_R_INICIO</variableName></transitionCondition></transition>
+				<parBranch width="7" relativePos="0"><objPosition posX="0" posY="2"></objPosition></parBranch>
+				<step stepType="step" stepName="R_HOME_MC"><objPosition posX="0" posY="2"></objPosition><action qualifier="N"><actionName><variableName>A_HOME_MC</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Centros: stop y reset</comment></step>
+				<step stepType="step" stepName="R_HOME_PP"><objPosition posX="3" posY="2"></objPosition><action qualifier="N"><actionName><variableName>A_XY_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_HOME_PP</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="R"><actionName><variableName>PP_AGARRA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Pick &amp; Place a su posicion de reposo</comment></step>
+				<step stepType="step" stepName="R_HOME_CLA"><objPosition posX="6" posY="2"></objPosition><action qualifier="N"><actionName><variableName>A_HOME_CLA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Cuchilla, brazos y sorter en reposo</comment></step>
+				<transition><objPosition posX="0" posY="3"></objPosition><transitionCondition invertLogic="false"><variableName>T_HOME_MC</variableName></transitionCondition></transition>
+				<transition><objPosition posX="3" posY="3"></objPosition><transitionCondition invertLogic="false"><variableName>T_HOME_PP</variableName></transitionCondition></transition>
+				<transition><objPosition posX="6" posY="3"></objPosition><transitionCondition invertLogic="false"><variableName>T_HOME_CLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="R_MC_OK"><objPosition posX="0" posY="4"></objPosition><literals max="" min="" delay=""></literals></step>
+				<step stepType="step" stepName="R_PP_OK"><objPosition posX="3" posY="4"></objPosition><literals max="" min="" delay=""></literals></step>
+				<step stepType="step" stepName="R_CLA_OK"><objPosition posX="6" posY="4"></objPosition><literals max="" min="" delay=""></literals></step>
+				<parJoint width="7" relativePos="0"><objPosition posX="0" posY="4"></objPosition></parJoint>
+				<transition><objPosition posX="0" posY="5"></objPosition><transitionCondition invertLogic="false"><boolLiteral>true</boolLiteral></transitionCondition></transition>
+				<step stepType="step" stepName="R_PURGA"><objPosition posX="0" posY="6"></objPosition><action qualifier="N"><actionName><variableName>PURGA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Purga: las piezas terminan en una caja de descarte</comment></step>
+				<altBranch width="4" relativePos="0"><objPosition posX="0" posY="7"></objPosition></altBranch>
+				<transition><objPosition posX="0" posY="7"></objPosition><transitionCondition invertLogic="false"><variableName>T_LINEA_VACIA</variableName></transitionCondition></transition>
+				<transition><objPosition posX="3" posY="7"></objPosition><transitionCondition invertLogic="false"><variableName>T_LIMPIEZA_FALLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="R_EVACUAR"><objPosition posX="0" posY="8"></objPosition><action qualifier="N"><actionName><variableName>A_EVACUAR</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Rodillos y removers sacan las cajas de descarte</comment></step>
+				<step stepType="step" stepName="R_FALLA"><objPosition posX="3" posY="8"></objPosition><action qualifier="N"><actionName><variableName>REARME_FALLA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>La limpieza no termino</comment></step>
+				<transition><objPosition posX="0" posY="9"></objPosition><transitionCondition invertLogic="false"><variableName>T_EVACUADO</variableName></transitionCondition></transition>
+				<transition><objPosition posX="3" posY="9"></objPosition><transitionCondition invertLogic="false"><variableName>T_R_SALIR</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="R_FIN"><objPosition posX="0" posY="10"></objPosition><action qualifier="N"><actionName><variableName>REARME_FIN</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Planta vacia: pasa a LISTO</comment></step>
+				<jumpSFC stepName="R_ESPERA"><objPosition posX="3" posY="10"></objPosition></jumpSFC>
+				<transition><objPosition posX="0" posY="11"></objPosition><transitionCondition invertLogic="false"><variableName>T_R_SALIR</variableName></transitionCondition></transition>
+				<jumpSFC stepName="R_ESPERA"><objPosition posX="0" posY="12"></objPosition></jumpSFC>
+			</networkSFC>
+		</chartSource>
+	</SFCProgram>
+	<program>
+		<identProgram name="ALIMENTACION" type="section" task="MAST"></identProgram>
+		<STSource>(* ================================================================
+   ALIMENTACION (ST): que materia prima sale y hacia que centro va.
+   Por cada caja del pedido se lanzan 2 piezas en orden:
+   primero la tapa (sorter a la derecha -&gt; Centro 1) y luego la base
+   (sorter a la izquierda -&gt; Centro 2). Asi las dos lineas avanzan
+   en paralelo y cada tapa se encuentra con su base en el ensamble.
+   Medido en Factory IO: un pulso de 0,3 s suelta una pieza; el sorter
+   debe estar girado ANTES de que la pieza llegue.
+   ================================================================ *)
+
+C_EMISORES := MARCHA;
+C_ALIM1_A := MARCHA;
+C_ALIM2_A := MARCHA;
+
+(* selector del tablero: 0 = produccion normal, 1 = drenar (termina lo que esta en camino) *)
+ALIMENTAR := ST_AUTO AND NOT SEL_DRENAR AND PEDIDO_ACTIVO AND NOT PURGA;
+WIP := LANZ[1] + LANZ[2] + LANZ[3] + LANZ[4] - ENSAMBLADAS;
+
+F_SORT(CLK := S_ENT_SORTER);       (* la pieza termino de entrar al sorter *)
+
+IF ST_REARME OR A_HOME_CLA THEN
+    ALI_PASO := 0;
+END_IF;
+
+CASE ALI_PASO OF
+0:  (* elegir la siguiente caja a fabricar, rotando entre combinaciones *)
+    IF ALIMENTAR AND WIP &lt; WIP_MAX AND SORT_PASO = 0 THEN
+        ELEGIDO := 0;
+        FOR N := 1 TO 4 DO
+            K := ((ALI_ULT + N - 1) MOD 4) + 1;
+            IF ELEGIDO = 0 AND LANZ[K] &lt; REQ_C[K] THEN
+                ELEGIDO := K;
+            END_IF;
+        END_FOR;
+        IF ELEGIDO &gt; 0 THEN
+            ALI_ULT := ELEGIDO;
+            LANZ[ELEGIDO] := LANZ[ELEGIDO] + 1;
+            ALI_COLOR_TAPA := TAPA_DE[ELEGIDO];
+            ALI_COLOR_BASE := BASE_DE[ELEGIDO];
+            ALI_PASO := 1;
+        END_IF;
+    END_IF;
+
+1, 3: (* girar el sorter y soltar una pieza: 1 = la tapa, 3 = la base *)
+    IF ALI_PASO = 1 THEN
+        SORT_DIR := 1;
+    ELSE
+        SORT_DIR := 2;
+    END_IF;
+    SORT_PASO := 1;
+    IF TON_EMIT.Q THEN
+        ALI_PASO := ALI_PASO + 1;
+    END_IF;
+
+2, 4: (* esperar a que el sorter la desvie *)
+    IF SORT_HECHO THEN
+        IF ALI_PASO = 2 THEN
+            ALI_PASO := 3;
+        ELSE
+            ALI_PASO := 0;
+        END_IF;
+    ELSIF TON_ALI.Q THEN
+        AL_PIEZA_PERDIDA := TRUE;
+        SORT_PASO := 0;
+        IF ALI_PASO = 2 THEN
+            ALI_PASO := 3;
+        ELSE
+            ALI_PASO := 0;
+        END_IF;
+    END_IF;
+ELSE
+    ALI_PASO := 0;
+END_CASE;
+
+(* pulso del emisor: 0,3 s. El color se fija aqui, en el mismo ciclo que el paso:
+   si se tomara del ciclo anterior, al elegir una caja nueva el emisor del color de
+   la base anterior quedaba encendido un ciclo y Factory IO soltaba una pieza de mas. *)
+IF ALI_PASO = 1 THEN
+    ALI_COLOR := ALI_COLOR_TAPA;
+ELSIF ALI_PASO = 3 THEN
+    ALI_COLOR := ALI_COLOR_BASE;
+ELSE
+    ALI_COLOR := 0;
+END_IF;
+EMITIENDO := (ALI_PASO = 1 OR ALI_PASO = 3) AND ST_AUTO;
+TON_EMIT(IN := EMITIENDO, PT := T#300MS);
+EM_VERDE := EMITIENDO AND NOT TON_EMIT.Q AND ALI_COLOR = 1;
+EM_AZUL := EMITIENDO AND NOT TON_EMIT.Q AND ALI_COLOR = 2;
+TON_ALI(IN := (ALI_PASO = 2 OR ALI_PASO = 4) AND ST_AUTO, PT := T#20S);
+
+(* ---- sorter: girado desde que se suelta la pieza hasta 3,5 s despues de que la pieza pasa ----
+   SORT_PASO: 0 libre | 1 esperando la pieza | 2 desviando *)
+SORT_HECHO := FALSE;
+IF SORT_PASO = 0 AND S_ENT_SORTER THEN
+    SORT_DIR := 2;              (* pieza sin ruta (limpieza): al Centro 2 *)
+    CNT_SINRUTA := CNT_SINRUTA + 1;
+    SORT_PASO := 1;
+END_IF;
+IF SORT_PASO = 1 AND F_SORT.Q THEN
+    SORT_PASO := 2;
+END_IF;
+TON_SORT(IN := SORT_PASO = 2, PT := T#3500MS);
+IF TON_SORT.Q THEN
+    SORT_PASO := 0;
+    SORT_HECHO := TRUE;
+END_IF;
+IF A_HOME_CLA THEN
+    SORT_PASO := 0;
+END_IF;
+SORT_AVANCE := SORT_PASO &lt;&gt; 0;
+SORT_DER := SORT_PASO &lt;&gt; 0 AND SORT_DIR = 1;
+SORT_IZQ := SORT_PASO &lt;&gt; 0 AND SORT_DIR = 2;
+
+
+
+(* ---- contadores de diagnostico (%MW170..177): se ponen a 0 en cada rearme ---- *)
+R_CPV(CLK := EM_VERDE);
+R_CPA(CLK := EM_AZUL);
+R_CEM(CLK := S_EMITIDO);
+R_CE1(CLK := S_ENT_MC1);
+R_CE2(CLK := S_ENT_MC2);
+IF ST_REARME THEN
+    CNT_PV := 0; CNT_PA := 0; CNT_EMIT := 0; CNT_DER := 0; CNT_IZQ := 0; CNT_SINRUTA := 0; CNT_ENT1 := 0; CNT_ENT2 := 0;
+END_IF;
+IF R_CPV.Q THEN CNT_PV := CNT_PV + 1; END_IF;
+IF R_CPA.Q THEN CNT_PA := CNT_PA + 1; END_IF;
+IF R_CEM.Q THEN CNT_EMIT := CNT_EMIT + 1; END_IF;
+IF R_CE1.Q THEN CNT_ENT1 := CNT_ENT1 + 1; END_IF;
+IF R_CE2.Q THEN CNT_ENT2 := CNT_ENT2 + 1; END_IF;
+IF F_SORT.Q AND SORT_DIR = 1 THEN CNT_DER := CNT_DER + 1; END_IF;
+IF F_SORT.Q AND SORT_DIR = 2 THEN CNT_IZQ := CNT_IZQ + 1; END_IF;
+</STSource>
+	</program>
+	<program>
+		<identProgram name="SENALES" type="section" task="MAST"></identProgram>
+		<FBDSource nbRows="24" nbColumns="36">
+			<networkFBD>
+				<FFBBlock instanceName=".1" typeName="INITCHART" additionnalPinNumber="0" enEnO="false" width="10" height="6"><objPosition posX="12" posY="1"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="CHARTREF" effectiveParameter="REARME"></inputVariable><inputVariable invertedPin="false" formalParameter="INIT_I" effectiveParameter="RESET_GRAFCET"></inputVariable></descriptionFFB><comment>Emergencia o Reposo: Grafcet REARME a su paso inicial</comment></FFBBlock>
+				<textBox width="8" height="1">Emergencia o Reposo: Grafcet REARME a su paso inicial<objPosition posX="28" posY="1"></objPosition></textBox>
+				<FFBBlock instanceName=".2" typeName="INITCHART" additionnalPinNumber="0" enEnO="false" width="10" height="6"><objPosition posX="12" posY="10"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="CHARTREF" effectiveParameter="ENSAMBLE"></inputVariable><inputVariable invertedPin="false" formalParameter="INIT_I" effectiveParameter="RESET_GRAFCET"></inputVariable></descriptionFFB><comment>Emergencia o Reposo: Grafcet ENSAMBLE a su paso inicial</comment></FFBBlock>
+				<textBox width="8" height="1">Emergencia o Reposo: Grafcet ENSAMBLE a su paso inicial<objPosition posX="28" posY="10"></objPosition></textBox>
+				<FFBBlock instanceName=".3" typeName="EQ_INT" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="19"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_TAPA"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="2"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="VIS_A_T"></outputVariable></descriptionFFB><comment>Camara del punto: tapa azul (codigo 2)</comment></FFBBlock>
+				<textBox width="8" height="1">Camara del punto: tapa azul (codigo 2)<objPosition posX="26" posY="19"></objPosition></textBox>
+				<FFBBlock instanceName=".4" typeName="EQ_INT" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="28"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_TAPA"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="5"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="VIS_B_T"></outputVariable></descriptionFFB><comment>Camara del punto: tapa verde (codigo 5)</comment></FFBBlock>
+				<textBox width="8" height="1">Camara del punto: tapa verde (codigo 5)<objPosition posX="26" posY="28"></objPosition></textBox>
+				<FFBBlock instanceName=".5" typeName="OR_BOOL" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="37"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_A_T"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="VIS_B_T"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="TAPA_EN_PUNTO"></outputVariable></descriptionFFB><comment>Hay una tapa en su punto de ensamble</comment></FFBBlock>
+				<textBox width="8" height="1">Hay una tapa en su punto de ensamble<objPosition posX="26" posY="37"></objPosition></textBox>
+				<FFBBlock instanceName=".6" typeName="GE_INT" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="46"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_TAPA"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="4"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="ES_VERDE_T"></outputVariable></descriptionFFB><comment>Codigos 4..6 = verde</comment></FFBBlock>
+				<textBox width="8" height="1">Codigos 4..6 = verde<objPosition posX="26" posY="46"></objPosition></textBox>
+				<FFBBlock instanceName=".7" typeName="SEL" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="55"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="G" effectiveParameter="ES_VERDE_T"></inputVariable><inputVariable invertedPin="false" formalParameter="IN0" effectiveParameter="2"></inputVariable><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="1"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="COLOR_TAPA"></outputVariable></descriptionFFB><comment>Color de la tapa: 1 verde, 2 azul</comment></FFBBlock>
+				<textBox width="8" height="1">Color de la tapa: 1 verde, 2 azul<objPosition posX="26" posY="55"></objPosition></textBox>
+				<FFBBlock instanceName=".8" typeName="EQ_INT" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="65"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_BASE"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="3"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="VIS_A_B"></outputVariable></descriptionFFB><comment>Camara del punto: base azul (codigo 3)</comment></FFBBlock>
+				<textBox width="8" height="1">Camara del punto: base azul (codigo 3)<objPosition posX="26" posY="65"></objPosition></textBox>
+				<FFBBlock instanceName=".9" typeName="EQ_INT" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="74"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_BASE"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="6"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="VIS_B_B"></outputVariable></descriptionFFB><comment>Camara del punto: base verde (codigo 6)</comment></FFBBlock>
+				<textBox width="8" height="1">Camara del punto: base verde (codigo 6)<objPosition posX="26" posY="74"></objPosition></textBox>
+				<FFBBlock instanceName=".10" typeName="OR_BOOL" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="83"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_A_B"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="VIS_B_B"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="BASE_EN_PUNTO"></outputVariable></descriptionFFB><comment>Hay una base en su punto de ensamble</comment></FFBBlock>
+				<textBox width="8" height="1">Hay una base en su punto de ensamble<objPosition posX="26" posY="83"></objPosition></textBox>
+				<FFBBlock instanceName=".11" typeName="GE_INT" additionnalPinNumber="0" enEnO="false" width="8" height="6"><objPosition posX="12" posY="92"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="VIS_BASE"></inputVariable><inputVariable invertedPin="false" formalParameter="IN2" effectiveParameter="4"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="ES_VERDE_B"></outputVariable></descriptionFFB><comment>Codigos 4..6 = verde</comment></FFBBlock>
+				<textBox width="8" height="1">Codigos 4..6 = verde<objPosition posX="26" posY="92"></objPosition></textBox>
+				<FFBBlock instanceName=".12" typeName="SEL" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="101"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="G" effectiveParameter="ES_VERDE_B"></inputVariable><inputVariable invertedPin="false" formalParameter="IN0" effectiveParameter="2"></inputVariable><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="1"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="COLOR_BASE"></outputVariable></descriptionFFB><comment>Color de la base: 1 verde, 2 azul</comment></FFBBlock>
+				<textBox width="8" height="1">Color de la base: 1 verde, 2 azul<objPosition posX="26" posY="101"></objPosition></textBox>
+				<FFBBlock instanceName=".13" typeName="LIMIT_INT" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="111"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="MN" effectiveParameter="0"></inputVariable><inputVariable invertedPin="false" formalParameter="IN" effectiveParameter="PP_X_SEG"></inputVariable><inputVariable invertedPin="false" formalParameter="MX" effectiveParameter="1000"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="PP_X_SP"></outputVariable></descriptionFFB><comment>Consigna X del Pick &amp; Place (0..10 V)</comment></FFBBlock>
+				<textBox width="8" height="1">Consigna X del Pick &amp; Place (0..10 V)<objPosition posX="26" posY="111"></objPosition></textBox>
+				<FFBBlock instanceName=".14" typeName="LIMIT_INT" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="121"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="MN" effectiveParameter="0"></inputVariable><inputVariable invertedPin="false" formalParameter="IN" effectiveParameter="PP_Y_SEG"></inputVariable><inputVariable invertedPin="false" formalParameter="MX" effectiveParameter="1000"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="PP_Y_SP"></outputVariable></descriptionFFB><comment>Consigna Y del Pick &amp; Place (0..10 V)</comment></FFBBlock>
+				<textBox width="8" height="1">Consigna Y del Pick &amp; Place (0..10 V)<objPosition posX="26" posY="121"></objPosition></textBox>
+				<FFBBlock instanceName=".15" typeName="LIMIT_INT" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="131"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="MN" effectiveParameter="0"></inputVariable><inputVariable invertedPin="false" formalParameter="IN" effectiveParameter="PP_Z_OBJ"></inputVariable><inputVariable invertedPin="false" formalParameter="MX" effectiveParameter="1000"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="PP_Z_SP"></outputVariable></descriptionFFB><comment>Consigna Z del Pick &amp; Place (0..10 V)</comment></FFBBlock>
+				<textBox width="8" height="1">Consigna Z del Pick &amp; Place (0..10 V)<objPosition posX="26" posY="131"></objPosition></textBox>
+				<FFBBlock instanceName=".16" typeName="SEL" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="141"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="G" effectiveParameter="C_EST1_ON"></inputVariable><inputVariable invertedPin="false" formalParameter="IN0" effectiveParameter="0"></inputVariable><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="1000"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="C_EST1_VEL"></outputVariable></descriptionFFB><comment>Cinta analogica estacion 1: 0 o 10 V</comment></FFBBlock>
+				<textBox width="8" height="1">Cinta analogica estacion 1: 0 o 10 V<objPosition posX="26" posY="141"></objPosition></textBox>
+				<FFBBlock instanceName=".17" typeName="SEL" additionnalPinNumber="0" enEnO="false" width="8" height="7"><objPosition posX="12" posY="151"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="G" effectiveParameter="ROD3_ON"></inputVariable><inputVariable invertedPin="false" formalParameter="IN0" effectiveParameter="0"></inputVariable><inputVariable invertedPin="false" formalParameter="IN1" effectiveParameter="1000"></inputVariable><outputVariable invertedPin="false" formalParameter="OUT" effectiveParameter="ROD3_VEL"></outputVariable></descriptionFFB><comment>Rodillos analogicos estacion 3: 0 o 10 V</comment></FFBBlock>
+				<textBox width="8" height="1">Rodillos analogicos estacion 3: 0 o 10 V<objPosition posX="26" posY="151"></objPosition></textBox>
+			</networkFBD>
+		</FBDSource>
+	</program>
+	<program>
+		<identProgram name="MECANIZADO" type="section" task="MAST"></identProgram>
+		<FBDSource nbRows="24" nbColumns="36">
+			<networkFBD>
+				<FFBBlock instanceName="MC1" typeName="DFB_CENTRO" additionnalPinNumber="0" enEnO="false" width="12" height="13"><objPosition posX="12" posY="1"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="HABILITA" effectiveParameter="MARCHA"></inputVariable><inputVariable invertedPin="false" formalParameter="TAPAS" effectiveParameter="TRUE"></inputVariable><inputVariable invertedPin="false" formalParameter="ENTRADA" effectiveParameter="S_ENT_MC1"></inputVariable><inputVariable invertedPin="false" formalParameter="OCUPADO" effectiveParameter="MC1_OCUPADO"></inputVariable><inputVariable invertedPin="false" formalParameter="ERROR" effectiveParameter="MC1_ERROR"></inputVariable><inputVariable invertedPin="false" formalParameter="SALIDA" effectiveParameter="S_SAL_MC1"></inputVariable><inputVariable invertedPin="false" formalParameter="RESET_CMD" effectiveParameter="A_HOME_MC"></inputVariable><inputVariable invertedPin="false" formalParameter="DETENER_SAL" effectiveParameter="DET_SAL_T"></inputVariable><outputVariable invertedPin="false" formalParameter="C_ALIM" effectiveParameter="C_ALIM1_B"></outputVariable><outputVariable invertedPin="false" formalParameter="C_SAL_A" effectiveParameter="C_SAL1_A"></outputVariable><outputVariable invertedPin="false" formalParameter="C_SAL_B" effectiveParameter="C_SAL1_B"></outputVariable><outputVariable invertedPin="false" formalParameter="START" effectiveParameter="MC1_START"></outputVariable><outputVariable invertedPin="false" formalParameter="RESET" effectiveParameter="MC1_RESET"></outputVariable><outputVariable invertedPin="false" formalParameter="PRODUCE_TAPA" effectiveParameter="MC1_TAPAS"></outputVariable><outputVariable invertedPin="false" formalParameter="FALLA" effectiveParameter="MC1_FALLA"></outputVariable><outputVariable invertedPin="false" formalParameter="PIEZAS" effectiveParameter="MC1_PIEZAS"></outputVariable><outputVariable invertedPin="false" formalParameter="EN_CURSO" effectiveParameter="MC1_EN_CURSO"></outputVariable></descriptionFFB><comment>Centro 1: fabrica tapas</comment></FFBBlock>
+				<textBox width="8" height="1">Centro 1: fabrica tapas<objPosition posX="30" posY="1"></objPosition></textBox>
+				<FFBBlock instanceName="MC2" typeName="DFB_CENTRO" additionnalPinNumber="0" enEnO="false" width="12" height="13"><objPosition posX="12" posY="17"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="HABILITA" effectiveParameter="MARCHA"></inputVariable><inputVariable invertedPin="false" formalParameter="TAPAS" effectiveParameter="FALSE"></inputVariable><inputVariable invertedPin="false" formalParameter="ENTRADA" effectiveParameter="S_ENT_MC2"></inputVariable><inputVariable invertedPin="false" formalParameter="OCUPADO" effectiveParameter="MC2_OCUPADO"></inputVariable><inputVariable invertedPin="false" formalParameter="ERROR" effectiveParameter="MC2_ERROR"></inputVariable><inputVariable invertedPin="false" formalParameter="SALIDA" effectiveParameter="S_SAL_MC2"></inputVariable><inputVariable invertedPin="false" formalParameter="RESET_CMD" effectiveParameter="A_HOME_MC"></inputVariable><inputVariable invertedPin="false" formalParameter="DETENER_SAL" effectiveParameter="DET_SAL_B"></inputVariable><outputVariable invertedPin="false" formalParameter="C_ALIM" effectiveParameter="C_ALIM2_B"></outputVariable><outputVariable invertedPin="false" formalParameter="C_SAL_A" effectiveParameter="C_SAL2_A"></outputVariable><outputVariable invertedPin="false" formalParameter="C_SAL_B" effectiveParameter="C_SAL2_B"></outputVariable><outputVariable invertedPin="false" formalParameter="START" effectiveParameter="MC2_START"></outputVariable><outputVariable invertedPin="false" formalParameter="RESET" effectiveParameter="MC2_RESET"></outputVariable><outputVariable invertedPin="false" formalParameter="PRODUCE_TAPA" effectiveParameter="MC2_TAPAS"></outputVariable><outputVariable invertedPin="false" formalParameter="FALLA" effectiveParameter="MC2_FALLA"></outputVariable><outputVariable invertedPin="false" formalParameter="PIEZAS" effectiveParameter="MC2_PIEZAS"></outputVariable><outputVariable invertedPin="false" formalParameter="EN_CURSO" effectiveParameter="MC2_EN_CURSO"></outputVariable></descriptionFFB><comment>Centro 2: fabrica bases</comment></FFBBlock>
+				<textBox width="8" height="1">Centro 2: fabrica bases<objPosition posX="30" posY="17"></objPosition></textBox>
+				<FFBBlock instanceName="EST_TAPA" typeName="DFB_CLAMP" additionnalPinNumber="0" enEnO="false" width="12" height="9"><objPosition posX="12" posY="33"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="HABILITA" effectiveParameter="MARCHA"></inputVariable><inputVariable invertedPin="false" formalParameter="PRESENTE" effectiveParameter="PRES_TAPA"></inputVariable><inputVariable invertedPin="false" formalParameter="SUJETA" effectiveParameter="POS_TAPA_SUJ"></inputVariable><inputVariable invertedPin="false" formalParameter="SOLTAR" effectiveParameter="A_SOLTAR_TAPA"></inputVariable><inputVariable invertedPin="false" formalParameter="LIBERAR" effectiveParameter="FALSE"></inputVariable><outputVariable invertedPin="false" formalParameter="SUBIR" effectiveParameter="POS_TAPA_SUBIR"></outputVariable><outputVariable invertedPin="false" formalParameter="SUJETAR" effectiveParameter="POS_TAPA_SUJETAR"></outputVariable><outputVariable invertedPin="false" formalParameter="LISTA" effectiveParameter="TAPA_LISTA"></outputVariable></descriptionFFB><comment>Tope y sujecion de la tapa</comment></FFBBlock>
+				<textBox width="8" height="1">Tope y sujecion de la tapa<objPosition posX="30" posY="33"></objPosition></textBox>
+				<FFBBlock instanceName="EST_BASE" typeName="DFB_CLAMP" additionnalPinNumber="0" enEnO="false" width="12" height="9"><objPosition posX="12" posY="45"></objPosition><descriptionFFB execAfter=""><inputVariable invertedPin="false" formalParameter="HABILITA" effectiveParameter="MARCHA"></inputVariable><inputVariable invertedPin="false" formalParameter="PRESENTE" effectiveParameter="PRES_BASE"></inputVariable><inputVariable invertedPin="false" formalParameter="SUJETA" effectiveParameter="POS_BASE_SUJ"></inputVariable><inputVariable invertedPin="false" formalParameter="SOLTAR" effectiveParameter="A_SOLTAR_BASE"></inputVariable><inputVariable invertedPin="false" formalParameter="LIBERAR" effectiveParameter="FALSE"></inputVariable><outputVariable invertedPin="false" formalParameter="SUBIR" effectiveParameter="POS_BASE_SUBIR"></outputVariable><outputVariable invertedPin="false" formalParameter="SUJETAR" effectiveParameter="POS_BASE_SUJETAR"></outputVariable><outputVariable invertedPin="false" formalParameter="LISTA" effectiveParameter="BASE_LISTA"></outputVariable></descriptionFFB><comment>Tope y sujecion de la base</comment></FFBBlock>
+				<textBox width="8" height="1">Tope y sujecion de la base<objPosition posX="30" posY="45"></objPosition></textBox>
+			</networkFBD>
+		</FBDSource>
+	</program>
+	<SFCProgram areaNum="0" operatorCtrl="0">
+		<identProgram name="ENSAMBLE" type="section" task="MAST"></identProgram>
+		<chartSource name="Chart">
+			<networkSFC>
+				<step stepType="initialStep" stepName="E_ESPERA"><objPosition posX="0" posY="0"></objPosition><literals max="" min="" delay=""></literals><comment>Pick &amp; Place en reposo, espera tapa y base</comment></step>
+				<altBranch width="7" relativePos="0"><objPosition posX="0" posY="1"></objPosition></altBranch>
+				<transition><objPosition posX="0" posY="1"></objPosition><transitionCondition invertLogic="false"><variableName>T_ENSAMBLAR</variableName></transitionCondition></transition>
+				<transition><objPosition posX="6" posY="1"></objPosition><transitionCondition invertLogic="false"><variableName>T_SOLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR1"><objPosition posX="0" posY="2"></objPosition><literals max="" min="" delay=""></literals><comment>Z de transito y topes abajo</comment></step>
+				<transition><objPosition posX="0" posY="3"></objPosition><transitionCondition invertLogic="false"><variableName>T_TOPES_ABAJO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_IR_TAPA"><objPosition posX="0" posY="4"></objPosition><action qualifier="N"><actionName><variableName>A_XY_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Sobre la tapa (8.0 / 1.4)</comment></step>
+				<transition><objPosition posX="0" posY="5"></objPosition><transitionCondition invertLogic="false"><variableName>T_XY_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_BAJAR_TAPA"><objPosition posX="0" posY="6"></objPosition><action qualifier="N"><actionName><variableName>A_Z_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Baja hasta detectar la tapa</comment></step>
+				<transition><objPosition posX="0" posY="7"></objPosition><transitionCondition invertLogic="false"><variableName>T_BAJO_TAPA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_TOMAR_TAPA"><objPosition posX="0" posY="8"></objPosition><action qualifier="N"><actionName><variableName>A_Z_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="S"><actionName><variableName>PP_AGARRA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_SOLTAR_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Agarra la tapa</comment></step>
+				<transition><objPosition posX="0" posY="9"></objPosition><transitionCondition invertLogic="false"><variableName>T_TOMADO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR_TAPA"><objPosition posX="0" posY="10"></objPosition><action qualifier="N"><actionName><variableName>A_SOLTAR_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Sube con la tapa</comment></step>
+				<transition><objPosition posX="0" posY="11"></objPosition><transitionCondition invertLogic="false"><variableName>T_Z_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_IR_BASE"><objPosition posX="0" posY="12"></objPosition><action qualifier="N"><actionName><variableName>A_XY_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Sobre la base (2.7 / 1.4)</comment></step>
+				<transition><objPosition posX="0" posY="13"></objPosition><transitionCondition invertLogic="false"><variableName>T_XY_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_BAJAR_BASE"><objPosition posX="0" posY="14"></objPosition><action qualifier="N"><actionName><variableName>A_Z_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Pone la tapa sobre la base</comment></step>
+				<transition><objPosition posX="0" posY="15"></objPosition><transitionCondition invertLogic="false"><variableName>T_BAJO_BASE</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_UNIR"><objPosition posX="0" posY="16"></objPosition><action qualifier="N"><actionName><variableName>A_Z_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_SOLTAR_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Suelta la base y presiona la tapa: la base se acomoda bajo la tapa</comment></step>
+				<transition><objPosition posX="0" posY="17"></objPosition><transitionCondition invertLogic="false"><variableName>T_UNIDO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR_CAJA"><objPosition posX="0" posY="18"></objPosition><action qualifier="N"><actionName><variableName>A_SOLTAR_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_Z_CARGA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Sube la caja a Z de carga (mas alta que la de transito)</comment></step>
+				<transition><objPosition posX="0" posY="19"></objPosition><transitionCondition invertLogic="false"><variableName>T_Z_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_CONTROL"><objPosition posX="0" posY="20"></objPosition><action qualifier="N"><actionName><variableName>A_XY_CTRL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_Z_CARGA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Punto de control (5 / 2.5), fuera de la vista de la camara: comprueba que el punto de la base quedo vacio</comment></step>
+				<altBranch width="4" relativePos="0"><objPosition posX="0" posY="21"></objPosition></altBranch>
+				<transition><objPosition posX="0" posY="21"></objPosition><transitionCondition invertLogic="false"><variableName>T_A_SALIDA</variableName></transitionCondition></transition>
+				<transition><objPosition posX="3" posY="21"></objPosition><transitionCondition invertLogic="false"><variableName>T_UNION_FALLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_F_IR"><objPosition posX="3" posY="22"></objPosition><action qualifier="N"><actionName><variableName>A_XY_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_Z_CARGA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Union fallida: vuelve sobre la base con la tapa</comment></step>
+				<transition><objPosition posX="3" posY="23"></objPosition><transitionCondition invertLogic="false"><variableName>T_XY_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_F_BAJAR"><objPosition posX="3" posY="24"></objPosition><action qualifier="N"><actionName><variableName>A_Z_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Baja la tapa sobre su base</comment></step>
+				<transition><objPosition posX="3" posY="25"></objPosition><transitionCondition invertLogic="false"><variableName>T_F_BAJO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_F_SOLTAR"><objPosition posX="3" posY="26"></objPosition><action qualifier="N"><actionName><variableName>A_Z_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="R"><actionName><variableName>PP_AGARRA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Suelta la ventosa: tapa y base quedan juntas en el punto de la base</comment></step>
+				<transition><objPosition posX="3" posY="27"></objPosition><transitionCondition invertLogic="false"><variableName>T_F_SUELTO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_F_SUBIR"><objPosition posX="3" posY="28"></objPosition><literals max="" min="" delay=""></literals><comment>Sube a Z de transito</comment></step>
+				<transition><objPosition posX="3" posY="29"></objPosition><transitionCondition invertLogic="false"><variableName>T_Z_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_F_AVISO"><objPosition posX="3" posY="30"></objPosition><literals max="" min="" delay=""></literals><comment>Celda detenida: alarma 8. Retirar la caja del punto de la base y presionar Rearme</comment></step>
+				<transition><objPosition posX="3" posY="31"></objPosition><transitionCondition invertLogic="false"><variableName>T_F_FIN</variableName></transitionCondition></transition>
+				<jumpSFC stepName="E_ESPERA"><objPosition posX="3" posY="32"></objPosition></jumpSFC>
+				<step stepType="step" stepName="E_IR_SALIDA"><objPosition posX="0" posY="22"></objPosition><action qualifier="N"><actionName><variableName>A_XY_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_Z_CARGA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Sobre la cinta de salida (5 / 10)</comment></step>
+				<transition><objPosition posX="0" posY="23"></objPosition><transitionCondition invertLogic="false"><variableName>T_XY_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_BAJAR_SALIDA"><objPosition posX="0" posY="24"></objPosition><action qualifier="N"><actionName><variableName>A_Z_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Baja la caja a la cinta</comment></step>
+				<transition><objPosition posX="0" posY="25"></objPosition><transitionCondition invertLogic="false"><variableName>T_BAJO_SAL</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SOLTAR"><objPosition posX="0" posY="26"></objPosition><action qualifier="N"><actionName><variableName>A_Z_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="R"><actionName><variableName>PP_AGARRA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="P1"><actionName><variableName>A_ENSAMBLADA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Suelta: la caja sigue el recorrido</comment></step>
+				<transition><objPosition posX="0" posY="27"></objPosition><transitionCondition invertLogic="false"><variableName>T_SUELTO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR_FIN"><objPosition posX="0" posY="28"></objPosition><literals max="" min="" delay=""></literals><comment>Vuelve a Z de transito</comment></step>
+				<transition><objPosition posX="0" posY="29"></objPosition><transitionCondition invertLogic="false"><variableName>T_Z_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR_S"><objPosition posX="6" posY="2"></objPosition><literals max="" min="" delay=""></literals><comment>Limpieza: pieza sin pareja</comment></step>
+				<transition><objPosition posX="6" posY="3"></objPosition><transitionCondition invertLogic="false"><variableName>T_TOPES_ABAJO</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_IR_SOLA"><objPosition posX="6" posY="4"></objPosition><action qualifier="N"><actionName><variableName>A_XY_SOLA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>Sobre la pieza sola</comment></step>
+				<transition><objPosition posX="6" posY="5"></objPosition><transitionCondition invertLogic="false"><variableName>T_XY_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_BAJAR_SOLA"><objPosition posX="6" posY="6"></objPosition><action qualifier="N"><actionName><variableName>A_Z_SOLA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals></step>
+				<transition><objPosition posX="6" posY="7"></objPosition><transitionCondition invertLogic="false"><variableName>T_BAJO_SOLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_TOMAR_SOLA"><objPosition posX="6" posY="8"></objPosition><action qualifier="N"><actionName><variableName>A_Z_SOLA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="S"><actionName><variableName>PP_AGARRA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_SOLTAR_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_SOLTAR_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals></step>
+				<transition><objPosition posX="6" posY="9"></objPosition><transitionCondition invertLogic="false"><variableName>T_TOMADA_SOLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR_SOLA"><objPosition posX="6" posY="10"></objPosition><action qualifier="N"><actionName><variableName>A_SOLTAR_TAPA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="N"><actionName><variableName>A_SOLTAR_BASE</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals></step>
+				<transition><objPosition posX="6" posY="11"></objPosition><transitionCondition invertLogic="false"><variableName>T_Z_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_IR_SAL_S"><objPosition posX="6" posY="12"></objPosition><action qualifier="N"><actionName><variableName>A_XY_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals></step>
+				<transition><objPosition posX="6" posY="13"></objPosition><transitionCondition invertLogic="false"><variableName>T_XY_OK</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_BAJAR_SAL_S"><objPosition posX="6" posY="14"></objPosition><action qualifier="N"><actionName><variableName>A_Z_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals></step>
+				<transition><objPosition posX="6" posY="15"></objPosition><transitionCondition invertLogic="false"><variableName>T_BAJO_SAL_S</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SOLTAR_S"><objPosition posX="6" posY="16"></objPosition><action qualifier="N"><actionName><variableName>A_Z_SAL</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="R"><actionName><variableName>PP_AGARRA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><action qualifier="P1"><actionName><variableName>A_DESCARTE_SOLA</variableName></actionName><tValue><tLiteral></tLiteral></tValue></action><literals max="" min="" delay=""></literals><comment>La pieza va a la caja de descarte</comment></step>
+				<transition><objPosition posX="6" posY="17"></objPosition><transitionCondition invertLogic="false"><variableName>T_SUELTA_SOLA</variableName></transitionCondition></transition>
+				<step stepType="step" stepName="E_SUBIR_FIN_S"><objPosition posX="6" posY="18"></objPosition><literals max="" min="" delay=""></literals></step>
+				<transition><objPosition posX="6" posY="19"></objPosition><transitionCondition invertLogic="false"><variableName>T_Z_OK</variableName></transitionCondition></transition>
+				<jumpSFC stepName="E_ESPERA"><objPosition posX="0" posY="30"></objPosition></jumpSFC>
+				<jumpSFC stepName="E_ESPERA"><objPosition posX="6" posY="20"></objPosition></jumpSFC>
+			</networkSFC>
+		</chartSource>
+	</SFCProgram>
+	<program>
+		<identProgram name="DESPACHO" type="section" task="MAST"></identProgram>
+		<STSource>(* ================================================================
+   DESPACHO (ST): de la camara a la caja plastica correcta.
+   - FIFO_DESP: combinacion de cada caja ensamblada en camino.
+   - La cuchilla detiene cada caja bajo la camara; se gira el brazo
+     de su estacion y recien entonces baja la cuchilla.
+   - Estaciones 1..4: caja plastica (emitir, llenar, evacuar).
+   Estacion = combinacion: 1 V-V, 2 A-A, 3 A-V, 4 V-A
+   ================================================================ *)
+
+C_ENSAMBLE := MARCHA;
+C_INCLINADA := MARCHA;
+C_CURVA := MARCHA;
+C_ELEVADA := MARCHA;
+C_VISION := MARCHA;
+C_BRAZOS12 := MARCHA;
+C_BRAZOS34 := MARCHA;
+C_EST2 := MARCHA;
+C_EST3 := MARCHA;
+C_EST4 := MARCHA;
+C_EST1_ON := MARCHA;
+
+(* ---- 1. registrar lo que sale del ensamble ---- *)
+IF A_ENSAMBLADA AND FD_N &lt; 16 THEN
+    FIFO_DESP[FD_IN] := COMB_ACTUAL;     (* calculada al empezar el ensamble *)
+    FD_IN := (FD_IN + 1) MOD 16;
+    FD_N := FD_N + 1;
+    ENSAMBLADAS := ENSAMBLADAS + 1;
+END_IF;
+IF A_DESCARTE_SOLA AND FD_N &lt; 16 THEN
+    FIFO_DESP[FD_IN] := 9;              (* 9 = pieza suelta de la limpieza *)
+    FD_IN := (FD_IN + 1) MOD 16;
+    FD_N := FD_N + 1;
+END_IF;
+IF A_EVACUAR THEN
+    FD_N := 0; FD_IN := 0; FD_OUT := 0;
+END_IF;
+
+(* ---- 2. estacion de descarte durante la limpieza ---- *)
+IF PURGA THEN
+    IF EST_DESC = 0 THEN
+        EST_DESC := 1;
+        FOR K := 4 TO 1 BY -1 DO
+            IF EST_EST[K] = 1 THEN
+                EST_DESC := K;
+            END_IF;
+        END_FOR;
+    END_IF;
+ELSE
+    EST_DESC := 0;
+END_IF;
+
+(* ---- 3. cuchilla, camara y brazos ---- *)
+(* S_DESC12 (justo despues de la cuchilla): la caja ya salio de la cuchilla.
+   S_DESC34 (entre los brazos 2 y 3): si la ve, la caja no fue desviada a 1-2.
+   La entrega se confirma porque la caja NO llega al final de la linea en el
+   tiempo que tardaria en recorrerla (~20 s desde la cuchilla). *)
+R_DESC12(CLK := S_DESC12);
+R_DESC34(CLK := S_DESC34);
+
+IF A_HOME_CLA THEN
+    DSP_PASO := 0;
+END_IF;
+
+CASE DSP_PASO OF
+0:  (* esperar una caja en la cuchilla *)
+    CUCH_ARRIBA := TRUE;
+    DSP_DEST := 0;
+    IF S_CUCHILLA AND MARCHA THEN
+        DSP_PASO := 1;
+    END_IF;
+
+1:  (* dejarla asentar y leer la camara *)
+    CUCH_ARRIBA := TRUE;
+    IF TON_DSP.Q THEN
+        VIS_ULTIMO := VIS_SORTER;
+        IF VIS_SORTER &gt;= 4 AND VIS_SORTER &lt;= 6 THEN
+            VIS_COLOR := 1;
+        ELSIF VIS_SORTER &gt;= 1 AND VIS_SORTER &lt;= 3 THEN
+            VIS_COLOR := 2;
+        ELSE
+            VIS_COLOR := 0;
+        END_IF;
+        IF FD_N &gt; 0 THEN
+            DSP_COMB := FIFO_DESP[FD_OUT];
+        ELSE
+            DSP_COMB := 0;
+        END_IF;
+        IF PURGA THEN
+            DSP_DEST := EST_DESC;
+        ELSIF DSP_COMB &gt;= 1 AND DSP_COMB &lt;= 4 THEN
+            DSP_DEST := DSP_COMB;
+            IF VIS_COLOR &lt;&gt; 0 AND VIS_COLOR &lt;&gt; TAPA_DE[DSP_COMB] THEN
+                AL_VISION := TRUE;
+            END_IF;
+        ELSE
+            DSP_DEST := 0;          (* desconocida: sigue al final de la linea *)
+            AL_NO_CLASIF := TRUE;
+        END_IF;
+        DSP_PASO := 2;
+    END_IF;
+
+2:  (* esperar a que la estacion tenga caja con espacio *)
+    CUCH_ARRIBA := TRUE;
+    IF DSP_DEST = 0 THEN
+        DSP_PASO := 4;
+    ELSIF EST_LISTA[DSP_DEST] THEN
+        DSP_PASO := 3;
+    ELSIF TON_DSP.Q THEN
+        AL_ESTACION := TRUE;
+        DSP_DEST := 0;
+        DSP_PASO := 4;
+    END_IF;
+
+3:  (* girar el brazo antes de soltar la caja *)
+    CUCH_ARRIBA := TRUE;
+    IF TON_DSP.Q THEN
+        DSP_PASO := 4;
+    END_IF;
+
+4:  (* bajar la cuchilla hasta que la caja sale (cruza la barrera S_DESC12) *)
+    CUCH_ARRIBA := FALSE;
+    IF NOT S_CUCHILLA AND (R_DESC12.Q OR TON_DSP.Q) THEN
+        DSP_PASO := 5;
+    END_IF;
+
+5:  (* el brazo sigue girado mientras la caja recorre la linea; entregada si
+       no aparece al final de la linea (ni pasa por S_DESC34 yendo a 1-2) *)
+    CUCH_ARRIBA := TRUE;
+    IF S_FIN_LINEA OR (R_DESC34.Q AND (DSP_DEST = 1 OR DSP_DEST = 2)) THEN
+        FIN_VISTO := TRUE;
+    END_IF;
+    LLEGO := DSP_DEST &gt;= 1 AND DSP_DEST &lt;= 4 AND TON_DSP.Q AND NOT FIN_VISTO;
+    IF LLEGO THEN
+        ENCAN[DSP_DEST] := ENCAN[DSP_DEST] + 1;
+        IF NOT PURGA AND DSP_COMB = DSP_DEST THEN
+            DESP[DSP_DEST] := DESP[DSP_DEST] + 1;
+        END_IF;
+        DSP_PASO := 6;
+    ELSIF TON_DSP.Q OR FIN_VISTO THEN
+        IF DSP_DEST &gt; 0 THEN
+            AL_PIEZA_PERDIDA := TRUE;
+            IF NOT PURGA AND DSP_COMB &gt;= 1 AND DSP_COMB &lt;= 4 THEN
+                LANZ[DSP_COMB] := LANZ[DSP_COMB] - 1;   (* se vuelve a fabricar *)
+                ENSAMBLADAS := ENSAMBLADAS - 1;
+            END_IF;
+        END_IF;
+        DSP_PASO := 6;
+    END_IF;
+
+6:  (* sacar la caja de la cola *)
+    FIN_VISTO := FALSE;
+    IF FD_N &gt; 0 THEN
+        FD_OUT := (FD_OUT + 1) MOD 16;
+        FD_N := FD_N - 1;
+    END_IF;
+    DSP_PASO := 0;
+ELSE
+    DSP_PASO := 0;
+END_CASE;
+
+CASE DSP_PASO OF
+1: TON_DSP(IN := TRUE, PT := T#1S);
+2: TON_DSP(IN := TRUE, PT := T#40S);
+3: TON_DSP(IN := TRUE, PT := T#2500MS);
+4: TON_DSP(IN := TRUE, PT := T#4S);
+5: TON_DSP(IN := TRUE, PT := T#24S);
+ELSE
+   TON_DSP(IN := FALSE, PT := T#1S);
+END_CASE;
+IF DSP_PASO_ANT &lt;&gt; DSP_PASO THEN
+    TON_DSP(IN := FALSE, PT := T#1S);       (* reinicia el tiempo en cada paso *)
+END_IF;
+DSP_PASO_ANT := DSP_PASO;
+
+FOR K := 1 TO 4 DO
+    BR_ON[K] := (DSP_PASO &gt;= 3 AND DSP_PASO &lt;= 5) AND DSP_DEST = K;
+END_FOR;
+CUCHILLA := CUCH_ARRIBA;
+BR1_GIRO := BR_ON[1];  BR1_BANDA := BR_ON[1];  BR1_BANDA_R := FALSE;
+BR2_GIRO := BR_ON[2];  BR2_BANDA := BR_ON[2];  BR2_BANDA_R := FALSE;
+BR3_GIRO := BR_ON[3];  BR3_BANDA := BR_ON[3];  BR3_BANDA_R := FALSE;
+BR4_GIRO := BR_ON[4];  BR4_BANDA := BR_ON[4];  BR4_BANDA_R := FALSE;
+
+(* ---- 4. estaciones de caja plastica ----
+   EST_EST: 0 sin caja | 1 llenando | 2 evacuar completa | 3 evacuar descarte | 5 emitir | 6 esperar caja *)
+ESTIBA[1] := S_ESTIBA1;  ESTIBA[2] := S_ESTIBA2;  ESTIBA[3] := S_ESTIBA3;  ESTIBA[4] := S_ESTIBA4;
+TON_ESTIBA1(IN := S_ESTIBA1, PT := T#500MS);  CON_CAJA[1] := TON_ESTIBA1.Q;
+TON_ESTIBA2(IN := S_ESTIBA2, PT := T#500MS);  CON_CAJA[2] := TON_ESTIBA2.Q;
+TON_ESTIBA3(IN := S_ESTIBA3, PT := T#500MS);  CON_CAJA[3] := TON_ESTIBA3.Q;
+TON_ESTIBA4(IN := S_ESTIBA4, PT := T#500MS);  CON_CAJA[4] := TON_ESTIBA4.Q;
+TON_SIN_EST1(IN := NOT S_ESTIBA1, PT := T#3S);  SIN_CAJA[1] := TON_SIN_EST1.Q;
+TON_SIN_EST2(IN := NOT S_ESTIBA2, PT := T#3S);  SIN_CAJA[2] := TON_SIN_EST2.Q;
+TON_SIN_EST3(IN := NOT S_ESTIBA3, PT := T#3S);  SIN_CAJA[3] := TON_SIN_EST3.Q;
+TON_SIN_EST4(IN := NOT S_ESTIBA4, PT := T#3S);  SIN_CAJA[4] := TON_SIN_EST4.Q;
+
+FOR K := 1 TO 4 DO
+    EM_CJ[K] := FALSE;
+    ROD_ON[K] := FALSE;
+    REM_ON[K] := FALSE;
+
+    CASE EST_EST[K] OF
+    0:  IF CON_CAJA[K] THEN
+            EST_EST[K] := 1;
+        ELSIF ((ST_AUTO AND PEDIDO_ACTIVO AND CANH[K] &lt; CANAS[K]) OR (PURGA AND K = EST_DESC)) AND NOT ESTIBA[K] THEN
+            EST_EST[K] := 5;
+        END_IF;
+    5:  EM_CJ[K] := TRUE;                   (* pulso de 0,3 s: una sola caja *)
+        DESCARTE[K] := PURGA;               (* caja pedida por la limpieza: nunca cuenta como canasta *)
+        IF EST_TQ[K] THEN
+            EST_EST[K] := 6;
+        END_IF;
+    6:  IF CON_CAJA[K] THEN
+            EST_EST[K] := 1;
+        ELSIF EST_TQ[K] THEN
+            EST_EST[K] := 0;                (* no aparecio: reintenta *)
+        END_IF;
+    1:  IF SIN_CAJA[K] THEN
+            EST_EST[K] := 0;
+            ENCAN[K] := 0;
+        ELSIF A_EVACUAR THEN
+            EST_EST[K] := 3;
+        ELSIF NOT PURGA AND NOT DESCARTE[K] AND PEDIDO_ACTIVO AND ENCAN[K] &gt;= CXC[K] AND EST_TQ[K] THEN
+            EST_EST[K] := 2;
+        END_IF;
+    2, 3:
+        ROD_ON[K] := TRUE;
+        REM_ON[K] := TRUE;
+        IF SIN_CAJA[K] THEN
+            IF EST_EST[K] = 2 THEN
+                CANH[K] := CANH[K] + 1;
+            END_IF;
+            ENCAN[K] := 0;
+            DESCARTE[K] := FALSE;
+            EST_EST[K] := 0;
+        END_IF;
+    ELSE
+        EST_EST[K] := 0;
+    END_CASE;
+
+    (* tiempo en el estado: 6 s para emitir, 2 s de asentamiento antes de evacuar *)
+    EST_TIN[K] := EST_EST[K] = 5 OR EST_EST[K] = 6 OR (EST_EST[K] = 1 AND ENCAN[K] &gt;= CXC[K]);
+    IF EST_EST[K] = 5 THEN
+        EST_TPT[K] := T#300MS;
+    ELSIF EST_EST[K] = 6 THEN
+        EST_TPT[K] := T#6S;
+    ELSE
+        EST_TPT[K] := T#2S;
+    END_IF;
+
+    EST_LISTA[K] := EST_EST[K] = 1 AND (PURGA OR ENCAN[K] &lt; CXC[K]);
+END_FOR;
+
+TON_EST1(IN := EST_TIN[1], PT := EST_TPT[1]);  EST_TQ[1] := TON_EST1.Q;
+TON_EST2(IN := EST_TIN[2], PT := EST_TPT[2]);  EST_TQ[2] := TON_EST2.Q;
+TON_EST3(IN := EST_TIN[3], PT := EST_TPT[3]);  EST_TQ[3] := TON_EST3.Q;
+TON_EST4(IN := EST_TIN[4], PT := EST_TPT[4]);  EST_TQ[4] := TON_EST4.Q;
+
+EM_CAJA1 := EM_CJ[1];  EM_CAJA2 := EM_CJ[2];  EM_CAJA3 := EM_CJ[3];  EM_CAJA4 := EM_CJ[4];
+ROD1 := ROD_ON[1];  ROD2 := ROD_ON[2];  ROD3_ON := ROD_ON[3];  ROD4 := ROD_ON[4];
+REM1 := REM_ON[1];  REM2 := REM_ON[2];  REM3 := REM_ON[3];  REM4 := REM_ON[4];
+
+(* ---- 5. pieza al final de la linea = no clasificada ---- *)
+IF S_FIN_LINEA THEN
+    AL_NO_CLASIF := TRUE;
+END_IF;
+
+(* ---- 6. linea detenida un minuto con pedido incompleto: relanzar ---- *)
+TON_ESTANCADO(IN := ST_AUTO AND NOT MOVIMIENTO AND NOT PEDIDO_COMPLETO AND E_ESPERA.x AND DSP_PASO = 0 AND ALI_PASO = 0, PT := T#60S);
+(* solo en el flanco: si se recalculara en cada ciclo, mientras la pieza relanzada aun no llega a
+   S_EMITIDO el contador volvia a bajar y se lanzaba otra caja de mas *)
+IF TON_ESTANCADO.Q AND NOT ESTANC_ANT THEN
+    AL_ESTANCADO := TRUE;
+    ENSAMBLADAS := 0;
+    FOR K := 1 TO 4 DO
+        EN_COLA := 0;
+        IF FD_N &gt; 0 THEN
+            FOR N := 0 TO FD_N - 1 DO
+                IF FIFO_DESP[(FD_OUT + N) MOD 16] = K THEN
+                    EN_COLA := EN_COLA + 1;
+                END_IF;
+            END_FOR;
+        END_IF;
+        LANZ[K] := DESP[K] + EN_COLA;
+        ENSAMBLADAS := ENSAMBLADAS + LANZ[K];
+    END_FOR;
+END_IF;
+ESTANC_ANT := TON_ESTANCADO.Q;
+
+DESTINO_HMI := DSP_DEST;
+
+(* diagnostico para la HMI / pruebas *)
+HMI_DSP_PASO := DSP_PASO;
+HMI_ALI_PASO := ALI_PASO;
+HMI_FD_N := FD_N;
+HMI_SORT_PASO := SORT_PASO;
+HMI_EST1 := EST_EST[1];  HMI_EST2 := EST_EST[2];  HMI_EST3 := EST_EST[3];  HMI_EST4 := EST_EST[4];
+HMI_E_ESPERA := E_ESPERA.x;
+
+
+
+
+
+
+
+</STSource>
+	</program>
+	<program>
+		<identProgram name="SALIDAS" type="section" task="MAST"></identProgram>
+		<STSource>(* ================================================================
+   SALIDAS (ST): va ultima en la tarea para que la seguridad gane.
+   - Emergencia: corta toda potencia (motores, cintas, centros,
+     brazos, Pick &amp; Place) y manda Stop a los centros.
+   - Reposo / Listo: todo quieto.
+   - Alarmas: se enclavan aqui; se reconocen en MODOS (LD).
+   ================================================================ *)
+
+(* ---- alarmas enclavadas ---- *)
+IF MC1_ERROR THEN AL_MC1_ERROR := TRUE; END_IF;
+IF MC2_ERROR THEN AL_MC2_ERROR := TRUE; END_IF;
+IF REARME_FALLA THEN AL_LIMPIEZA := TRUE; END_IF;
+
+ALARMA_ACTIVA := AL_MC1_ERROR OR AL_MC2_ERROR OR AL_PIEZA_PERDIDA OR AL_ESTANCADO
+                 OR AL_NO_CLASIF OR AL_LIMPIEZA OR AL_VISION OR AL_PP OR AL_ESTACION OR AL_PEDIDO_INV;
+IF AL_MC1_ERROR THEN ALARMA_CODIGO := 1;
+ELSIF AL_MC2_ERROR THEN ALARMA_CODIGO := 2;
+ELSIF AL_PIEZA_PERDIDA THEN ALARMA_CODIGO := 3;
+ELSIF AL_ESTANCADO THEN ALARMA_CODIGO := 4;
+ELSIF AL_NO_CLASIF THEN ALARMA_CODIGO := 5;
+ELSIF AL_LIMPIEZA THEN ALARMA_CODIGO := 6;
+ELSIF AL_VISION THEN ALARMA_CODIGO := 7;
+ELSIF AL_PP THEN ALARMA_CODIGO := 8;
+ELSIF AL_ESTACION THEN ALARMA_CODIGO := 9;
+ELSIF AL_PEDIDO_INV THEN ALARMA_CODIGO := 10;
+ELSE ALARMA_CODIGO := 0;
+END_IF;
+
+IF ALARMA_ACTIVA THEN
+    DSP_ESTADO := 100 + ALARMA_CODIGO;
+ELSE
+    DSP_ESTADO := ESTADO;
+END_IF;
+
+(* ---- informacion para la HMI ---- *)
+HMI_PASO_REARME := 0;
+IF R_HOME_MC.x OR R_HOME_PP.x OR R_HOME_CLA.x THEN HMI_PASO_REARME := 1; END_IF;
+IF R_PURGA.x THEN HMI_PASO_REARME := 2; END_IF;
+IF R_EVACUAR.x THEN HMI_PASO_REARME := 3; END_IF;
+IF R_FIN.x THEN HMI_PASO_REARME := 4; END_IF;
+IF R_FALLA.x THEN HMI_PASO_REARME := 9; END_IF;
+HMI_MC1_PIEZAS := MC1_PIEZAS;
+HMI_MC2_PIEZAS := MC2_PIEZAS;
+HMI_WIP := WIP;
+
+(* ---- corte de potencia ---- *)
+IF NOT MARCHA THEN
+    MC1_START := FALSE;  MC1_RESET := FALSE;
+    MC2_START := FALSE;  MC2_RESET := FALSE;
+    EM_VERDE := FALSE;   EM_AZUL := FALSE;
+    C_EMISORES := FALSE;
+    SORT_IZQ := FALSE;   SORT_DER := FALSE;  SORT_AVANCE := FALSE;
+    C_ALIM1_A := FALSE;  C_ALIM1_B := FALSE;  C_ALIM2_A := FALSE;  C_ALIM2_B := FALSE;
+    C_SAL1_A := FALSE;   C_SAL1_B := FALSE;   C_SAL2_A := FALSE;   C_SAL2_B := FALSE;
+    POS_TAPA_SUBIR := FALSE;  POS_TAPA_SUJETAR := FALSE;
+    POS_BASE_SUBIR := FALSE;  POS_BASE_SUJETAR := FALSE;
+    PP_AGARRAR := FALSE;  PP_GIRO_C := FALSE;
+    C_ENSAMBLE := FALSE;  C_INCLINADA := FALSE;  C_CURVA := FALSE;  C_ELEVADA := FALSE;
+    C_VISION := FALSE;    CUCHILLA := FALSE;
+    C_BRAZOS12 := FALSE;  C_BRAZOS34 := FALSE;
+    BR1_GIRO := FALSE;  BR1_BANDA := FALSE;  BR1_BANDA_R := FALSE;
+    BR2_GIRO := FALSE;  BR2_BANDA := FALSE;  BR2_BANDA_R := FALSE;
+    BR3_GIRO := FALSE;  BR3_BANDA := FALSE;  BR3_BANDA_R := FALSE;
+    BR4_GIRO := FALSE;  BR4_BANDA := FALSE;  BR4_BANDA_R := FALSE;
+    C_EST2 := FALSE;  C_EST3 := FALSE;  C_EST4 := FALSE;
+    EM_CAJA1 := FALSE;  EM_CAJA2 := FALSE;  EM_CAJA3 := FALSE;  EM_CAJA4 := FALSE;
+    ROD1 := FALSE;  ROD2 := FALSE;  ROD4 := FALSE;
+    REM1 := FALSE;  REM2 := FALSE;  REM3 := FALSE;  REM4 := FALSE;
+    C_EST1_VEL := 0;
+    ROD3_VEL := 0;
+    (* el Pick &amp; Place se queda donde esta *)
+    PP_X_SP := PP_X_POS;
+    PP_Y_SP := PP_Y_POS;
+    PP_Z_SP := PP_Z_POS;
+END_IF;
+
+MC1_STOP := ST_EMERG;
+MC2_STOP := ST_EMERG;
+PP_AGARRAR := PP_AGARRA AND MARCHA;
+PP_GIRO_C := FALSE;
+</STSource>
+	</program>
+	<animationTable name="Prueba_celda" location="" version="1.0" dateTime="date_and_time#2026-11-23-12:0:0" ExtStringAnim="0" ExtStringAnimLen="100"><elementDescription displayBase="4" name="ESTADO"></elementDescription><elementDescription displayBase="4" name="ST_EMERG"></elementDescription><elementDescription displayBase="4" name="ST_REPOSO"></elementDescription><elementDescription displayBase="4" name="ST_REARME"></elementDescription><elementDescription displayBase="4" name="ST_LISTO"></elementDescription><elementDescription displayBase="4" name="ST_AUTO"></elementDescription><elementDescription displayBase="4" name="PEDIDO_ACTIVO"></elementDescription><elementDescription displayBase="4" name="PEDIDO_COMPLETO"></elementDescription><elementDescription displayBase="4" name="ALARMA_CODIGO"></elementDescription><elementDescription displayBase="4" name="HMI_CAN_VV"></elementDescription><elementDescription displayBase="4" name="HMI_CXC_VV"></elementDescription><elementDescription displayBase="4" name="HMI_CAN_AA"></elementDescription><elementDescription displayBase="4" name="HMI_CXC_AA"></elementDescription><elementDescription displayBase="4" name="HMI_CAN_AV"></elementDescription><elementDescription displayBase="4" name="HMI_CXC_AV"></elementDescription><elementDescription displayBase="4" name="HMI_CAN_VA"></elementDescription><elementDescription displayBase="4" name="HMI_CXC_VA"></elementDescription><elementDescription displayBase="4" name="HMI_CARGAR"></elementDescription><elementDescription displayBase="4" name="HMI_INICIO"></elementDescription><elementDescription displayBase="4" name="HMI_REARME"></elementDescription><elementDescription displayBase="4" name="ALI_PASO"></elementDescription><elementDescription displayBase="4" name="WIP"></elementDescription><elementDescription displayBase="4" name="ENSAMBLADAS"></elementDescription><elementDescription displayBase="4" name="DSP_PASO"></elementDescription><elementDescription displayBase="4" name="DSP_DEST"></elementDescription><elementDescription displayBase="4" name="FD_N"></elementDescription><elementDescription displayBase="4" name="CANASTAS_HECHAS"></elementDescription><elementDescription displayBase="4" name="AVANCE_PCT"></elementDescription><elementDescription displayBase="4" name="PP_X_POS"></elementDescription><elementDescription displayBase="4" name="PP_Y_POS"></elementDescription><elementDescription displayBase="4" name="PP_Z_POS"></elementDescription><elementDescription displayBase="4" name="PP_X_SP"></elementDescription><elementDescription displayBase="4" name="PP_Y_SP"></elementDescription><elementDescription displayBase="4" name="PP_Z_SP"></elementDescription><elementDescription displayBase="4" name="VIS_SORTER"></elementDescription><elementDescription displayBase="4" name="VIS_TAPA"></elementDescription><elementDescription displayBase="4" name="VIS_BASE"></elementDescription></animationTable>
+	<IOScreen version="V1.0"></IOScreen>
+	<Documentation version="V1.0">
+		<Station bDocumentationSave="0"></Station>
+		<Program_ST nMode="0" bXRef="0" bVariableUsed="0"></Program_ST>
+		<Program_IL nMode="0"></Program_IL>
+		<Program_FBD nMode="0"></Program_FBD>
+		<Program_LD nMode="0" bXRef="0" bVariableUsed="0"></Program_LD>
+		<Program_SFC nMode="0"></Program_SFC>
+		<OperatorScreens nSort="0" bMessageList="0" bGraphic="1" bVariable="0"></OperatorScreens>
+		<Variables_FBInstances nSort="0" bExpandArray="0" bExpandStructure="0" nProfile="0" b984Address="0"></Variables_FBInstances>
+		<TitlePage sDesigner="" sProject=""></TitlePage>
+		<General sGeneralInfo=""></General>
+		<Footer sAuthor="" sDepartment="" sBitmapPath="" sFreeText1="" sFreeText2="" sIndustrialProperty=""></Footer>
+	</Documentation>
+	<settings version="410">
+		<!--group unity.Settings-->
+		<!--group unity.General-->
+		<!--group unity.ManageBuildMessages-->
+		<entryvalue ident="unity.variableNotUsed" value="0"></entryvalue>
+		<entryvalue ident="unity.multiWritingOfVar" value="0"></entryvalue>
+		<entryvalue ident="unity.paramNotAssign" value="0"></entryvalue>
+		<entryvalue ident="unity.multiFBInstance" value="0"></entryvalue>
+		<entryvalue ident="unity.ddtMappingCompat" value="0"></entryvalue>
+		<entryvalue ident="unity.overlOfAdd" value="1"></entryvalue>
+		<entryvalue ident="unity.missingGatewayIPaddress" value="1"></entryvalue>
+		<entryvalue ident="unity.WarningsActif" value="1"></entryvalue>
+		<entryvalue ident="unity.NbWarnings" value="500"></entryvalue>
+		<entryvalue ident="unity.ErrorsActif" value="1"></entryvalue>
+		<entryvalue ident="unity.NbErrors" value="500"></entryvalue>
+		<!--group unity.BuildSettings-->
+		<entryvalue ident="unity.createNewDataBlockOnline" value="1"></entryvalue>
+		<entryvalue ident="unity.freeKbytes" value="1"></entryvalue>
+		<entryvalue ident="unity.virtCodeGenEnable" value="0"></entryvalue>
+		<entryvalue ident="unity.ldLink" value="1"></entryvalue>
+		<entryvalue ident="unity.ldOptCode" value="0"></entryvalue>
+		<entryvalue ident="unity.ApplyOnLineModif" value="1"></entryvalue>
+		<entryvalue ident="unity.IOScanningMode" value="0"></entryvalue>
+		<!--group unity.SaveOnDownload-->
+		<entryvalue ident="unity.SaveOnDownloadSTA" value="1"></entryvalue>
+		<entryvalue ident="unity.SaveOnDownloadSTU" value="0"></entryvalue>
+		<entryvalue ident="unity.SaveOnDownloadXVM" value="0"></entryvalue>
+		<!--group unity.PLCEmbeddedData-->
+		<entryvalue ident="unity.dataDictionary" value="0"></entryvalue>
+		<entryvalue ident="unity.dataDictionaryPreload" value="0"></entryvalue>
+		<entryvalue ident="unity.dataDictionaryChangeTimeOut" value="40"></entryvalue>
+		<entryvalue ident="unity.dataDictionaryOnlyHMIvariables" value="0"></entryvalue>
+		<entryvalue ident="unity.dataDictionaryWithProcessNamespace" value="0"></entryvalue>
+		<entryvalue ident="unity.actif" value="1"></entryvalue>
+		<entryvalue ident="unity.comment" value="1"></entryvalue>
+		<entryvalue ident="unity.animTable" value="0"></entryvalue>
+		<entryvalue ident="unity.ETSManagementMode" value="1"></entryvalue>
+		<entryvalue ident="unity.OptimizeOnlineChange" value="0"></entryvalue>
+		<!--group unity.PLCdiagnostics-->
+		<entryvalue ident="unity.application" value="0"></entryvalue>
+		<entryvalue ident="unity.applevel" value="0"></entryvalue>
+		<entryvalue ident="unity.system" value="1"></entryvalue>
+		<entryvalue ident="unity.language" value="3"></entryvalue>
+		<entryvalue ident="unity.RackViewerDiag" value="1"></entryvalue>
+		<entryvalue ident="unity.RackViewerVariableNames" value="0"></entryvalue>
+		<entryvalue ident="unity.ProgViewerDiag" value="0"></entryvalue>
+		<entryvalue ident="unity.PLCEventLogging" value="0"></entryvalue>
+		<entryvalue ident="unity.SYSLOGServerAddress" value="0.0.0.0"></entryvalue>
+		<entryvalue ident="unity.SYSLOGServerPort" value="601"></entryvalue>
+		<entryvalue ident="unity.SYSLOGServerProtocol" value="0"></entryvalue>
+		<!--group unity.PLCBehaviour-->
+		<entryvalue ident="unity.Reset_M_Stop_Run" value="0"></entryvalue>
+		<!--group unity.Path-->
+		<entryvalue ident="unity.HyperlinkRootPath" value=""></entryvalue>
+		<!--group unity.Time-->
+		<entryvalue ident="unity.TimeStampingMode" value="1"></entryvalue>
+		<entryvalue ident="unity.MaxEventsSored" value="0"></entryvalue>
+		<entryvalue ident="unity.CustomTimeZone" value="0"></entryvalue>
+		<entryvalue ident="unity.TimeZone" value="13"></entryvalue>
+		<entryvalue ident="unity.TimeZoneOffset" value="-300"></entryvalue>
+		<entryvalue ident="unity.AdjustClock" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartMonth" value="2"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartDay" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartOccurrence" value="1"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartHour" value="2"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartMinute" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartSecond" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingStartOffset" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndMonth" value="10"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndDay" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndOccurrence" value="1"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndHour" value="3"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndMinute" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndSecond" value="0"></entryvalue>
+		<entryvalue ident="unity.DaylightSavingEndOffset" value="0"></entryvalue>
+		<!--group unity.Configuration-->
+		<entryvalue ident="unity.PreferredIOVision" value="0"></entryvalue>
+		<entryvalue ident="unity.PreferredIOVision_Q_EIO" value="0"></entryvalue>
+		<!--group unity.Variables-->
+		<entryvalue ident="unity.leadingDigit" value="0"></entryvalue>
+		<entryvalue ident="unity.CharSet" value="0"></entryvalue>
+		<entryvalue ident="unity.EBoolEdge" value="1"></entryvalue>
+		<entryvalue ident="unity.intDIntAsWordDWord" value="1"></entryvalue>
+		<entryvalue ident="unity.extractAnyBit" value="1"></entryvalue>
+		<entryvalue ident="unity.directRepArray" value="0"></entryvalue>
+		<entryvalue ident="unity.dynamicArray" value="0"></entryvalue>
+		<entryvalue ident="unity.arraySizeCompCheck" value="0"></entryvalue>
+		<entryvalue ident="unity.FastScanningForTrending" value="0"></entryvalue>
+		<entryvalue ident="unity.ForceReferenceInit" value="1"></entryvalue>
+		<entryvalue ident="unity.SaveRestoreDataRequest" value="0"></entryvalue>
+		<!--group unity.Program-->
+		<!--group unity.Languages-->
+		<entryvalue ident="unity.withFBD" value="1"></entryvalue>
+		<entryvalue ident="unity.withLD" value="1"></entryvalue>
+		<entryvalue ident="unity.withSFC" value="1"></entryvalue>
+		<entryvalue ident="unity.withIL" value="1"></entryvalue>
+		<entryvalue ident="unity.withST" value="1"></entryvalue>
+		<entryvalue ident="unity.with984" value="1"></entryvalue>
+		<!--group unity.languagecommon-->
+		<entryvalue ident="unity.generalProc" value="1"></entryvalue>
+		<entryvalue ident="unity.generalSub" value="1"></entryvalue>
+		<entryvalue ident="unity.nestedComment" value="0"></entryvalue>
+		<entryvalue ident="unity.multiAssign" value="0"></entryvalue>
+		<entryvalue ident="unity.emptyParam" value="1"></entryvalue>
+		<entryvalue ident="unity.STExpressions" value="1"></entryvalue>
+		<entryvalue ident="unity.RemanentLink" value="0"></entryvalue>
+		<entryvalue ident="unity.LDStructComment" value="0"></entryvalue>
+		<entryvalue ident="unity.implicitTypeConv" value="0"></entryvalue>
+		<!--group unity.FBD-->
+		<entryvalue ident="unity.FBDNbRow" value="240"></entryvalue>
+		<entryvalue ident="unity.FBDNbColumn" value="360"></entryvalue>
+		<!--group unity.LD-->
+		<entryvalue ident="unity.LDRightJustify" value="0"></entryvalue>
+		<entryvalue ident="unity.LDNbColumn" value="11"></entryvalue>
+		<entryvalue ident="unity.LDCellWidth" value="0"></entryvalue>
+		<entryvalue ident="unity.SingleScanEdgeDetectionEBool" value="0"></entryvalue>
+		<!--group unity.MixedDisplay-->
+		<entryvalue ident="unity.LDNbLinesCmt" value="1"></entryvalue>
+		<entryvalue ident="unity.LDNbLinesSym" value="1"></entryvalue>
+		<entryvalue ident="unity.LDNbLinesAdr" value="1"></entryvalue>
+		<!--group unity.SFC-->
+		<entryvalue ident="unity.macroSections" value="1"></entryvalue>
+		<entryvalue ident="unity.multiToken" value="0"></entryvalue>
+		<!--group unity.SFCmultiToken-->
+		<entryvalue ident="unity.nbActiveStep" value="32"></entryvalue>
+		<entryvalue ident="unity.nbActiveActions" value="96"></entryvalue>
+		<entryvalue ident="unity.setStep" value="1"></entryvalue>
+		<entryvalue ident="unity.parallelBranches" value="1"></entryvalue>
+		<entryvalue ident="unity.multiEvolution" value="1"></entryvalue>
+		<!--group unity.ST-->
+		<entryvalue ident="unity.jumpAndLabel" value="0"></entryvalue>
+		<!--group unity.LL984-->
+		<entryvalue ident="unity.SKPenabled" value="1"></entryvalue>
+		<!--group unity.NetworkDisplay-->
+		<!--group unity.View1-->
+		<entryvalue ident="unity.View1Line1" value="0"></entryvalue>
+		<entryvalue ident="unity.View1Line2" value="0"></entryvalue>
+		<entryvalue ident="unity.View1Line3" value="0"></entryvalue>
+		<entryvalue ident="unity.View1Line4" value="0"></entryvalue>
+		<entryvalue ident="unity.View1Line5" value="0"></entryvalue>
+		<entryvalue ident="unity.View1Line6" value="0"></entryvalue>
+		<entryvalue ident="unity.View1Line7" value="1"></entryvalue>
+		<entryvalue ident="unity.View1FontHeight" value="10"></entryvalue>
+		<!--group unity.View2-->
+		<entryvalue ident="unity.View2Line1" value="0"></entryvalue>
+		<entryvalue ident="unity.View2Line2" value="0"></entryvalue>
+		<entryvalue ident="unity.View2Line3" value="0"></entryvalue>
+		<entryvalue ident="unity.View2Line4" value="0"></entryvalue>
+		<entryvalue ident="unity.View2Line5" value="0"></entryvalue>
+		<entryvalue ident="unity.View2Line6" value="3"></entryvalue>
+		<entryvalue ident="unity.View2Line7" value="1"></entryvalue>
+		<entryvalue ident="unity.View2FontHeight" value="10"></entryvalue>
+		<!--group unity.View3-->
+		<entryvalue ident="unity.View3Line1" value="0"></entryvalue>
+		<entryvalue ident="unity.View3Line2" value="0"></entryvalue>
+		<entryvalue ident="unity.View3Line3" value="0"></entryvalue>
+		<entryvalue ident="unity.View3Line4" value="0"></entryvalue>
+		<entryvalue ident="unity.View3Line5" value="0"></entryvalue>
+		<entryvalue ident="unity.View3Line6" value="2"></entryvalue>
+		<entryvalue ident="unity.View3Line7" value="1"></entryvalue>
+		<entryvalue ident="unity.View3FontHeight" value="10"></entryvalue>
+		<!--group unity.View4-->
+		<entryvalue ident="unity.View4Line1" value="0"></entryvalue>
+		<entryvalue ident="unity.View4Line2" value="0"></entryvalue>
+		<entryvalue ident="unity.View4Line3" value="0"></entryvalue>
+		<entryvalue ident="unity.View4Line4" value="0"></entryvalue>
+		<entryvalue ident="unity.View4Line5" value="4"></entryvalue>
+		<entryvalue ident="unity.View4Line6" value="3"></entryvalue>
+		<entryvalue ident="unity.View4Line7" value="1"></entryvalue>
+		<entryvalue ident="unity.View4FontHeight" value="10"></entryvalue>
+		<entryvalue ident="unity.LL984PrintingView" value="3"></entryvalue>
+		<entryvalue ident="unity.LL984ColumnWidth" value="1,000000"></entryvalue>
+		<!--group unity.OperatorScreens-->
+		<entryvalue ident="unity.fullScreen" value="0"></entryvalue>
+		<!--group unity.ControlledScreen-->
+		<entryvalue ident="unity.varCtrlScreen" value=""></entryvalue>
+		<entryvalue ident="unity.displayScreenControl" value="0"></entryvalue>
+		<entryvalue ident="unity.displayScreenNumber" value="0"></entryvalue>
+		<!--group unity.LastOpenedScreen-->
+		<entryvalue ident="unity.varDispScreen" value=""></entryvalue>
+	</settings>
+</FEFExchangeFile>

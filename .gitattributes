@@ -1,0 +1,7 @@
+*.stu binary
+*.xob binary
+*.mtp binary
+*.pdf binary
+*.jpg binary
+*.XEF -text
+*.factoryio -text
